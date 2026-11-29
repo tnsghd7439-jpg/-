@@ -6,6 +6,8 @@
  */
 
 const TZ = 'Asia/Seoul';
+/** 자동 배포기(naver_board/deployer)가 올릴 때 '커밋 · 시각'으로 바꿔 넣습니다. 화면 왼쪽 아래에 보입니다. 이 줄의 모양을 바꾸지 마세요. */
+const BUILD = 'dev';
 
 const SCHEMA = {
   '설정': ['키', '값', '설명'],
@@ -570,7 +572,7 @@ const ACTIONS = {
       me: { email: me.email, name: me.name, role: me.role, manager: me.manager },
       members: mem.map(function (m) { return { email: m.email, name: m.name, role: m.role, manager: m.manager }; }),
       tabs: TABS.filter(function (t) { return !(t.lead || t.pilot) || isLead_(me); }),
-      today: today_(),
+      today: today_(), build: BUILD,
       options: {
         noticeTypes: NOTICE_TYPES, goalPeriods: GOAL_PERIODS, goalCategories: GOAL_CATEGORIES,
         eventTypes: EVENT_TYPES, guideSections: GUIDE_SECTIONS,
