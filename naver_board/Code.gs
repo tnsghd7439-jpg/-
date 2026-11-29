@@ -86,6 +86,7 @@ function doGet(e) {
   MEMO_ = {};
   const p = (e && e.parameter) || {};
   if (p.api === 'alerts') return json_(alerts_(p.code || ''));
+  if (p.api === 'adAccounts') return json_(adAccounts_(p.code || ''));
   if (p.api === 'saPrev') {
     const tk = settings_()['수집토큰'];
     if (!tk || p.token !== tk) return json_({ ok: false, error: 'token' });
@@ -139,6 +140,12 @@ function doPost(e) {
       if (body.daily || body.monthly) PropertiesService.getScriptProperties().setProperty('SALES_VER', String(Date.now()));
       if (body.schedules && viaToken) out.schedules = replaceIntraEvents_(body.schedules);
       if (body.mediaNotices && lead) out.mediaNotices = upsertMediaNotices_(body.mediaNotices);
+      if (body.saHist && lead) {
+        // 팀장 알리미가 광고센터에서 읽은 변경이력(최근 7일). 광고 관리 보고문에서만 씁니다
+        blobWrite_('sahist', JSON.stringify({ at: now_(), email: lead.email, from: body.saHist.from, to: body.saHist.to, accounts: body.saHist.accounts || {} }));
+        out.saHist = Object.keys(body.saHist.accounts || {}).length;
+        return out;   // 매출 수집 시각('마지막수집')은 건드리지 않음
+      }
       if (body.sa && viaToken) {
         blobWrite_('sa', JSON.stringify(body.sa.data));
         if (body.sa.template) blobWrite_('sadash', String(body.sa.template));
@@ -1450,6 +1457,7 @@ function alerts_(code) {
     out.talk = rows_('일일체크').filter(function (c) { return c['결과'] === '실패' && c['소통완료'] !== 'Y'; }).length;
     out.syncHour = num_(s['수집시각'] || 11);
     out.lastSync = s['마지막수집'] || '';
+    out.adHist = TABS.some(function (t) { return t.id === 'ad'; });   // 알리미가 광고센터 변경이력을 가져와도 되는지
   }
   return out;
 }
@@ -1927,19 +1935,36 @@ function adMemoRows_() {
   return SpreadsheetApp.getActive().getSheetByName('광고메모') ? rows_('광고메모') : [];
 }
 
-ACTIONS.adList = function (me) {
-  adAllowed_(me);
+/** 내 담당 계정(SA 점검 결과 기준) */
+function adMine_(me) {
   const names = [me.manager, me.name].filter(String);
   const raw = blobRead_('sa');
   const data = raw ? JSON.parse(raw) : null;
-  const mine = ((data && data.accounts) || []).filter(function (a) {
+  const accs = ((data && data.accounts) || []).filter(function (a) {
     return (a.owners || []).some(function (o) { return names.indexOf(o) >= 0; });
-  }).map(function (a) {
+  });
+  return { data: data, names: names, accounts: accs };
+}
+function adVia_(a, names) {
+  // 관리계정을 거쳐 여는 계정: 내 권한이 있는 관리계정 번호를 우선(일일점검 팀원별 화면과 같은 규칙)
+  return names.map(function (n) { return (a.memberAccess || {})[n]; }).filter(Boolean)[0] || a.accessManagerAccountNo || '';
+}
+/** 알리미가 변경이력을 조회할 계정 목록(번호만, 이름은 안 보냄). 팀장 연결 코드로만 */
+function adAccounts_(code) {
+  const m = code && code.length >= 16 ? members_().find(function (x) { return x.code && x.code === code; }) : null;
+  if (!m || m.role !== 'lead') return { ok: false, error: '팀장 알리미 연결 코드가 맞지 않습니다.' };
+  const mine = adMine_(m);
+  return { ok: true, accounts: mine.accounts.filter(function (a) { return a.avg7 || a.yesterday || a.monthSpend || a.last7Avg; })
+    .map(function (a) { return { cid: String(a.customerId), mgr: String(adVia_(a, mine.names)) }; }) };
+}
+
+ACTIONS.adList = function (me) {
+  adAllowed_(me);
+  const got = adMine_(me), names = got.names, data = got.data;
+  const mine = got.accounts.map(function (a) {
     const o = {};
     AD_FIELDS.forEach(function (k) { if (a[k] !== undefined && a[k] !== null) o[k] = a[k]; });
-    // 관리계정을 거쳐 여는 계정: 내 권한이 있는 관리계정 번호를 우선(일일점검 팀원별 화면과 같은 규칙)
-    const via = names.map(function (n) { return (a.memberAccess || {})[n]; }).filter(Boolean)[0];
-    o.accessManagerAccountNo = via || a.accessManagerAccountNo || '';
+    o.accessManagerAccountNo = adVia_(a, names);
     return o;
   });
   const since = addDays_(today_(), -62);
@@ -1950,7 +1975,16 @@ ACTIONS.adList = function (me) {
     if (String(r['날짜']) >= since) memos.push({ id: r.id, cid: String(r['계정']), date: String(r['날짜']), kind: r['분류'], text: String(r['내용']) });
   });
   memos.sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; });
-  return { empty: !data, baseDate: data ? data.baseDate || '' : '', accounts: mine, memos: memos, targets: targets, kinds: AD_MEMO_KINDS.slice(0, 3) };
+  // 알리미가 가져온 변경이력(최근 7일): 내 계정 것만
+  let hist = null;
+  try {
+    const h = JSON.parse(blobRead_('sahist') || 'null');
+    if (h && h.email === me.email) {
+      hist = { at: h.at, from: h.from, to: h.to, rows: {} };
+      mine.forEach(function (a) { if (h.accounts[a.customerId]) hist.rows[a.customerId] = h.accounts[a.customerId]; });
+    }
+  } catch (e) { hist = null; }
+  return { empty: !data, baseDate: data ? data.baseDate || '' : '', accounts: mine, memos: memos, targets: targets, kinds: AD_MEMO_KINDS.slice(0, 3), hist: hist };
 };
 
 /** 메모 한 줄 저장. kind '기준효율' 은 계정마다 한 줄만 두고 값을 바꿉니다. */

@@ -100,6 +100,37 @@ const path = require('path');
   ok('이상한 글자 없음(undefined·NaN·null)', !/undefined|NaN|null|\[object/.test(r.all));
   ok('소재 ID·입찰가 원 단위는 문장에 안 넣음', !/n(ad|kw)-|cmp-|\d+원으로/.test(r.dayText));
 
+  // 알리미가 가져온 변경이력(광고센터 조회 응답 모양을 흉내 낸 가짜) → 원보드 저장 → 보고문 창에 자동으로
+  const { histToChanges } = require('../alerter/sahist.js');
+  const ev = (type, det, before, after, id, name) => ({ eventType: type, '@timestamp': T + 'T01:00:00.000Z', actorDisplayName: 'abcd****:naver',
+    objects: [{ id, displayName: name, data: { heroes: { nccCampaignName: '쇼핑검색_주력상품', nccAdgroupName: '그룹A', detailEventType: det, before, after } } }] });
+  const conv = histToChanges([
+    ev('ncc.heroes.KEYWORD.MODIFY', 'NCC_KEYWORD_MODIFY_BID_AMT', { bidAmt: '600' }, { bidAmt: '480' }, 'nkw-a001-01-1', '캠핑의자'),
+    ev('ncc.heroes.AD.MODIFY', 'NCC_AD_MODIFY_AD_ATTR_JSON', { adAttr: '{"bidAmt":1630,"useGroupBidAmt":false}' }, { adAttr: '{"bidAmt":1590,"useGroupBidAmt":false}' }, 'nad-a001-02-1'),
+    ev('ncc.heroes.CAMPAIGN.MODIFY', 'X', { dailyBudget: 50000 }, { dailyBudget: 70000 }, 'cmp-a001-01'),
+    ev('ncc.heroes.ADGROUP.MODIFY', 'X', { userLock: false }, { userLock: true }, 'grp-a001-01-1'),
+    { eventType: 'ncc.charge.ACCOUNT_LOCK', '@timestamp': T + 'T01:00:00.000Z', objects: [{ id: '1', displayName: '가****' }] }]);
+  ok('알리미: 조회 응답 → 변경 줄', conv.map(c => c.target + ':' + c.action + (c.delta ? '(' + c.delta.join('→') + ')' : '')).join(' / ') === '키워드:입찰가 하향(600→480) / 소재:입찰가 하향(1630→1590) / 캠페인:예산 상향(50000→70000) / 광고그룹:OFF' && conv[0].date === T && !JSON.stringify(conv).includes('abcd'), conv.length + '줄');
+  const hz = await p.evaluate((conv) => {
+    const L = 'lead@mymp.co.kr', A = 'a@mymp.co.kr'; const code = (u) => { window.__USER = u; return JSON.parse(api('alertCode', {})).data.code; };
+    const lc = code(L), ac = code(A), before = settings_()['마지막수집'];
+    const list = JSON.parse(doGet({ parameter: { api: 'adAccounts', code: lc } }).text);
+    const post = (c) => JSON.parse(doPost({ postData: { contents: JSON.stringify({ code: c, saHist: { from: 'x', to: 'y', accounts: { '3000001': conv, '3000007': conv } } }) } }).text);
+    const mem = post(ac), res = post(lc);
+    window.__USER = L; MEMO_ = {}; window.__CALLS = 0; const d = JSON.parse(api('adList', {})).data; const reads = window.__CALLS;
+    return { list: JSON.stringify(list.accounts), memList: JSON.parse(doGet({ parameter: { api: 'adAccounts', code: ac } }).text).ok, mem: mem.error || 'ok', res: JSON.stringify(res),
+      hist: d.hist ? Object.keys(d.hist.rows).join(',') + ':' + d.hist.rows['3000001'].length : '없음', reads, kept: settings_()['마지막수집'] === before, flag: alerts_(lc).adHist === true && alerts_(ac).adHist === undefined };
+  }, conv);
+  ok('알리미용 계정 목록(번호만, 광고비 있는 내 계정)', hz.list === '[{"cid":"3000001","mgr":"77001"},{"cid":"3000002","mgr":"77001"},{"cid":"3000003","mgr":""},{"cid":"3000004","mgr":"77001"},{"cid":"3000005","mgr":"77001"}]' && hz.memList === false, hz.list.slice(0, 60));
+  ok('변경이력 저장은 팀장 알리미만', /맞지 않습니다/.test(hz.mem) && /"saHist":2/.test(hz.res), hz.mem);
+  ok('내 계정 변경이력만 화면으로(팀원A 계정 제외) · 시트 읽기 그대로', hz.hist === '3000001:4' && hz.reads <= 2, hz.hist + ' / ' + hz.reads + '번');
+  ok('매출 수집 시각은 그대로 · 알리미 신호는 팀장만', hz.kept && hz.flag);
+  await p.evaluate(() => { cclear(); go('ad'); }); await p.waitForTimeout(600);
+  await p.evaluate(() => adReport(AD.list.findIndex(a => a.customerId === '3000001'))); await p.waitForTimeout(300);
+  ok('파일 없이 보고문에 자동 반영', /알리미가 가져온 변경이력/.test(await p.textContent('.rp-opt')) && /키워드 입찰가 20% 하향 조정하였습니다/.test(await p.inputValue('#rp_text')) && /캠페인 예산 상향 조정하였습니다/.test(await p.inputValue('#rp_text')), (await p.textContent('.rp-opt')).replace(/\s+/g, ' ').slice(0, 70));
+  await p.screenshot({ path: dir + '/ad_auto_pc.png' });
+  await p.evaluate(() => closeModal());
+
   // 화면: 목록 → 메모 저장 → 보고문 창(파일 올리기·복사)
   await p.screenshot({ path: dir + '/ad_pc.png', fullPage: true });
   await p.fill('#am_t0', '충전 요청 드림'); await p.press('#am_t0', 'Enter'); await p.waitForTimeout(500);

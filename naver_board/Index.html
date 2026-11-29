@@ -1864,7 +1864,8 @@ function adReportText(a, o) {
   var needCharge = adHas(a, 'bizmoney', ['urgent', 'warn']);
   var plan = function (from, to) { return rpBetween(memos, from, to).filter(function (m) { return m.kind === '다음 계획'; }).map(function (m) { return m.text; }); };
   if (o.type === 'day') {
-    var dates = (o.changes || []).map(function (c) { return c.date; }).filter(String).sort(), day = dates.length ? dates[dates.length - 1] : o.today;
+    // 당일 보고: 파일은 그 안의 가장 최근 날짜, 알리미가 가져온 것은 오늘(오늘 변경이 없으면 변경 없이 작성)
+    var dates = (o.changes || []).map(function (c) { return c.date; }).filter(String).sort(), day = dates.length && !o.auto ? dates[dates.length - 1] : o.today;
     var ch = (o.changes || []).filter(function (c) { return !c.date || c.date === day; });
     var dm = memos.filter(function (m) { return m.date === day || m.date === o.today; });
     var stale = day < addDays(base, -1);   // '최근 7일' 숫자는 수집 기준일 것이라, 오래된 변경의 이유로는 쓰지 않음
@@ -1947,12 +1948,14 @@ function adReportText(a, o) {
 /* ── 보고문 만들기 창 ── */
 function adReport(i) {
   var a = AD.list[i], base = AD.baseDate || B.today;
-  RP = { i: i, type: 'day', fmt: 'kakao', month: Number(base.slice(8)) <= 7 ? 'last' : 'this', seed: 0, changes: null, file: '', reasons: {}, target: (AD.targets || {})[a.customerId] || 400 };
+  // 알리미가 가져온 변경이력이 있으면 그걸로 시작(파일을 올리면 파일이 우선)
+  var auto = AD.hist && AD.hist.rows ? AD.hist.rows[a.customerId] : null;
+  RP = { i: i, type: 'day', fmt: 'kakao', month: Number(base.slice(8)) <= 7 ? 'last' : 'this', seed: 0, changes: auto || null, auto: !!auto, file: '', reasons: {}, target: (AD.targets || {})[a.customerId] || 400 };
   adReportDraw();
 }
 function adReportMake() {
   var a = AD.list[RP.i];
-  return adReportText(a, { type: RP.type, fmt: RP.fmt, month: RP.month, seed: RP.seed, target: RP.target, changes: RP.changes, reasons: RP.reasons,
+  return adReportText(a, { auto: RP.auto, type: RP.type, fmt: RP.fmt, month: RP.month, seed: RP.seed, target: RP.target, changes: RP.changes, reasons: RP.reasons,
     memos: adMemos(a.customerId), today: B.today, base: AD.baseDate || B.today, now: new Date(), me: B.me.name });
 }
 function adReportDraw() {
@@ -1963,7 +1966,8 @@ function adReportDraw() {
   if (RP.type !== 'day') h += '<div class="chips" style="margin-bottom:8px">' + chip(RP.fmt === 'kakao', "RP.fmt='kakao'", '카톡용') + chip(RP.fmt === 'mail', "RP.fmt='mail'", '메일용')
     + (RP.type === 'month' ? '<span style="width:8px"></span>' + chip(RP.month === 'this', "RP.month='this'", '이번 달 누적') + chip(RP.month === 'last', "RP.month='last'", '지난달 마감') : '') + '</div>';
   h += '<div class="rp-opt"><label class="btn sm" for="rp_file">변경이력 엑셀 올리기 (선택)</label><input type="file" id="rp_file" accept=".xlsx,.xlsm,.xls,.csv,.txt" onchange="adReportFile(this)" style="position:absolute;opacity:0;width:1px;height:1px">'
-    + '<span class="small muted">' + (RP.changes ? esc(RP.file) + ' · 변경 ' + RP.changes.length + '건' + (RP.type === 'day' && r.day ? ' 중 ' + esc(md(r.day)) + ' ' + r.used + '건 사용' : '') : '광고센터 변경이력에서 내려받은 파일. 이 PC에서만 읽고 올리지 않아요.') + '</span>'
+    + '<span class="small muted">' + (RP.changes ? (RP.auto ? '알리미가 가져온 변경이력 · ' + esc(String(AD.hist.at).slice(5)) + ' 기준 · 최근 7일' : esc(RP.file)) + ' · 변경 ' + RP.changes.length + '건' + (RP.type === 'day' && r.day && RP.changes.length ? ' 중 ' + esc(md(r.day)) + ' ' + r.used + '건 사용' : '')
+      : (AD.hist ? '알리미가 이 계정은 아직 못 읽었어요. ' : '팀장 PC에서 광고센터를 열어 두면 알리미가 변경이력을 자동으로 가져옵니다. ') + '파일을 직접 올려도 돼요(이 PC에서만 읽음).') + '</span>'
     + '<span class="rp-target small">기준 효율 <input type="number" id="rp_target" value="' + RP.target + '" min="50" max="5000" step="50" onchange="adTarget(this.value)" aria-label="기준 효율"> %</span></div>';
   if (r.ask.length) h += '<div class="rp-ask"><b>이유를 숫자로 알 수 없는 조정 ' + r.ask.length + '건</b><span class="small muted"> · 짧게 적으면 문장에 들어갑니다(비워두면 이유 없이 작성)</span>'
     + r.ask.map(function (g) { return '<div class="row" style="margin-top:6px;flex-wrap:nowrap"><span class="small" style="flex:0 1 46%;min-width:0">' + esc(rpShort(g.campaign)) + ' · ' + esc(g.what) + '</span><input type="text" placeholder="예: 시즌 종료 대비" data-k="' + esc(g.key) + '" onchange="RP.reasons[this.dataset.k]=this.value.trim();adReportDraw()"></div>'; }).join('') + '</div>';
@@ -1984,7 +1988,7 @@ function adReportFile(inp) {
   var f = inp.files && inp.files[0]; if (!f) return;
   var fr = new FileReader();
   fr.onload = function () {
-    try { RP.changes = chRead(fr.result, f.name); RP.file = f.name; RP.reasons = {}; if (!RP.changes.length) toast('변경 내역이 비어 있어요', true); adReportDraw(); } catch (e) { fail(e); }
+    try { RP.changes = chRead(fr.result, f.name); RP.file = f.name; RP.auto = false; RP.reasons = {}; if (!RP.changes.length) toast('변경 내역이 비어 있어요', true); adReportDraw(); } catch (e) { fail(e); }
   };
   fr.onerror = function () { fail(new Error('파일을 읽지 못했어요.')); };
   fr.readAsArrayBuffer(f);
