@@ -35,7 +35,8 @@ function call_(method, path, body) {
   if (code >= 300) {
     let msg = text.slice(0, 300);
     try { msg = JSON.parse(text).error.message; } catch (e) { /* 그대로 */ }
-    if (code === 403 && /Apps Script API/.test(msg)) msg = 'Apps Script API 가 꺼져 있습니다. https://script.google.com/home/usersettings 에서 켜 주세요.';
+    // 구글이 보낸 원문을 그대로 보여 줍니다(설정을 켠 직후 몇 분은 같은 오류가 날 수 있고, 원인이 다른 경우도 있어서)
+    if (code === 403 && /Apps Script API/.test(msg)) msg = 'Apps Script API 사용이 막혀 있습니다. 구글 원문 → ' + msg;
     throw new Error(method + ' ' + (path || '/') + ' 실패(' + code + '): ' + msg);
   }
   return text ? JSON.parse(text) : {};
