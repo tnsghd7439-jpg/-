@@ -1724,9 +1724,12 @@ function chParse(row) {
   else if (kind.indexOf('등록') >= 0 || detail.indexOf('등록') >= 0 || kind.indexOf('추가') >= 0) action = '등록';
   else if (kind.indexOf('삭제') >= 0 || detail.indexOf('삭제') >= 0) action = '삭제';
   return { date: chWhen(row.when), campaign: String(row.campaign || '').replace(/^[^\p{L}\p{N}_\[(]+/u, ''), adgroup: row.adgroup || '', id: tid,
-    target: tid ? (CH_TARGET[tid.slice(0, 3)] || '설정') : '설정', action: action, delta: delta, kind: row.kind || '' };
+    // 대상: ID(nad-·nkw-…)가 있으면 그걸로, 없으면(키워드 변경은 키워드 글자만 옴) '변경 유형' 글자로
+    target: (tid && CH_TARGET[tid.slice(0, 3)]) || ['키워드', '소재', '광고그룹', '캠페인'].filter(function (t) { return kind.indexOf(t) >= 0; })[0] || '설정',
+    action: action, delta: delta, kind: row.kind || '', who: row.who || '' };
 }
-function chRead(buf, name) { return chRows(chTable(buf, name)).map(chParse).filter(function (c) { return c.action !== '기타' || c.kind; }); }
+/** 변경자 SYSTEM(비즈머니 중단·재개 같은 자동 기록)은 내가 한 조정이 아니라서 뺌 */
+function chRead(buf, name) { return chRows(chTable(buf, name)).map(chParse).filter(function (c) { return (c.action !== '기타' || c.kind) && String(c.who).toUpperCase() !== 'SYSTEM'; }); }
 
 /* ── 숫자·말투 (STYLE.md) ── */
 function rpMan(v) { v = Math.round(Number(v) || 0); return v >= 10000 ? Math.round(v / 10000).toLocaleString() + '만원' : v.toLocaleString() + '원'; }
