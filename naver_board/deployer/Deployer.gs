@@ -11,9 +11,9 @@
  *  - 실패하면 팀장 메일로 한 번 알리고, 같은 내용은 다시 시도하지 않습니다(새 수정이 올라오면 다시 시도).
  *  - 원보드와 다른 프로젝트라서, 원보드 코드가 잘못돼도 배포기는 멈추지 않습니다.
  *
- * 설치: README 의 '자동 배포' 를 보세요. 아래 한 줄만 고치고 setup 을 한 번 실행하면 끝입니다.
+ * 설치: README 의 '자동 배포' 를 보세요. 고칠 곳 없이 그대로 붙여넣고 setup 을 한 번 실행하면 끝입니다.
  */
-const BOARD = '여기에_원보드_앱스스크립트_편집기_주소를_붙여넣으세요';
+const BOARD = 'https://script.google.com/u/0/home/projects/1Hl5Nfk7KpMyP6MYRJSr1VCzgtulbZaz3sMEnwLDW_ECeIhZ1hqFyfRBa/edit';   // 원보드 앱스 스크립트 편집기 주소
 const REPO = 'tnsghd7439-jpg/-';
 const BRANCH = 'claude/intranet-weekly-data-collection-dbpzld';
 const FILES = { Code: 'naver_board/Code.gs', Index: 'naver_board/Index.html' };   // 원보드 파일 이름 → 저장소 경로

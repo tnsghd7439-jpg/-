@@ -39,7 +39,7 @@ function world(repo) {
     } },
   };
   vm.createContext(ctx);
-  vm.runInContext(fs.readFileSync(dir + '/deployer/Deployer.gs', 'utf8').replace("'여기에_원보드_앱스스크립트_편집기_주소를_붙여넣으세요'", "'https://script.google.com/u/0/home/projects/BOARDIDBOARDIDBOARDID12345/edit'") + '\nthis.__f = { setup, run, redeploy, status };', ctx);
+  vm.runInContext(fs.readFileSync(dir + '/deployer/Deployer.gs', 'utf8').replace(/const BOARD = '[^']*';/, "const BOARD = 'https://script.google.com/u/0/home/projects/BOARDIDBOARDIDBOARDID12345/edit';") + '\nthis.__f = { setup, run, redeploy, status };', ctx);
   return { st, f: ctx.__f };
 }
 

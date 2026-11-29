@@ -43,7 +43,7 @@
 
 1. <https://script.google.com/home/usersettings> 에서 **Google Apps Script API** 를 **사용**으로 켭니다.
 2. <https://script.google.com/home/projects/create> 로 새 프로젝트를 만들고 이름을 `원보드 자동 배포`로 바꿉니다.
-3. `Code.gs` 내용을 지우고 `deployer/Deployer.gs` 를 붙여넣습니다. 맨 위 `BOARD = '...'` 의 따옴표 안에 **원보드 앱스 스크립트 편집기 주소**를 붙여넣습니다.
+3. `Code.gs` 내용을 지우고 `deployer/Deployer.gs` 를 그대로 붙여넣습니다(원보드 편집기 주소는 이미 들어 있습니다. 다른 원보드에 쓰려면 맨 위 `BOARD` 만 바꿉니다).
 4. 왼쪽 톱니바퀴(프로젝트 설정) → **"appsscript.json" 매니페스트 파일을 편집기에 표시** 체크 → 편집기에 생긴 `appsscript.json` 내용을 `deployer/appsscript.json` 으로 바꿉니다.
 5. 함수 목록에서 `setup` 을 고르고 **실행** → 권한 허용. 아래 실행 로그에 `준비 완료 · … 활성 배포 2개 …` 가 나오면 끝입니다.
 

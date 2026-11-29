@@ -44,7 +44,11 @@
   - Secrets: https://github.com/tnsghd7439-jpg/-/settings/secrets/actions
   - Actions 실행 기록: https://github.com/tnsghd7439-jpg/-/actions
   - 토큰 만들기: https://github.com/settings/personal-access-tokens/new
-  - PR은 만들 때마다 링크를 준다. 앱스 스크립트 편집기·원보드 시트 주소는 사용자에게 한 번 받아 여기에 적는다(아직 없음).
+  - PR은 만들 때마다 링크를 준다.
+  - 원보드 앱스 스크립트 편집기(2026-11-30 받음): https://script.google.com/u/0/home/projects/1Hl5Nfk7KpMyP6MYRJSr1VCzgtulbZaz3sMEnwLDW_ECeIhZ1hqFyfRBa/edit
+  - 원보드 시트: https://docs.google.com/spreadsheets/d/14jm4LA64KFsiw8yeTHmcNLUTIC5-ocuAE0T5H-JuY2o/edit
+  - 자동 배포기 프로젝트('원보드 자동 배포'): https://script.google.com/d/1ppK1s4GkLP-u6oOMwRXS_J59E1IBtWQe9miv6hRZ1J3abxRRs67C1rBM/edit
+  - 구글 Apps Script API 설정: https://script.google.com/home/usersettings
 
 ### 3. 데이터 기준 (확인 완료, 다시 묻지 않는다)
 - 매출 출처: MP AI 우선(팀장 알리미가 수집). MP AI에 없는 11번가·카카오·에이블리만 인트라넷 보충(GitHub Actions `board-sync`).
