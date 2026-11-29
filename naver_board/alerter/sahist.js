@@ -86,6 +86,7 @@ async function syncHistory(openIfNeeded) {
   const { connect } = await chrome.storage.local.get('connect');
   if (!connect) throw new Error('연결 코드를 먼저 넣어주세요.');
   const [boardUrl, code] = connect.split('#');
+  // 원보드 광고 관리에서 '변경이력 자동 읽기'를 체크한 계정만 읽습니다(목록은 아래에서 원보드에 물어봄)
   let tabs = (await chrome.tabs.query({ url: ADS_ORIGIN + '/*' })).filter((t) => t.status === 'complete');
   let opened = null;
   if (!tabs.length) {
@@ -102,7 +103,7 @@ async function syncHistory(openIfNeeded) {
     const r = await fetch(boardUrl + '?api=adAccounts&code=' + encodeURIComponent(code), { redirect: 'follow', cache: 'no-store' });
     const list = JSON.parse(await r.text());
     if (!list.ok) throw new Error(list.error || '원보드에서 내 담당 계정을 받지 못했어요.');
-    if (!list.accounts.length) return { accounts: 0, changes: 0 };
+    if (!list.accounts.length) return { accounts: 0, changes: 0, none: true };   // 원보드에서 체크한 계정이 없음
     const today = kstToday();
     const since = Date.parse(shift(today, -(HIST_DAYS - 1)) + 'T00:00:00+09:00'), until = Date.parse(today + 'T23:59:59.999+09:00');
     const [res] = await chrome.scripting.executeScript({ target: { tabId: tabs[0].id }, world: 'MAIN', func: adsHistoryInPage, args: [list.accounts, since, until] });

@@ -1954,7 +1954,10 @@ function adAccounts_(code) {
   const m = code && code.length >= 16 ? members_().find(function (x) { return x.code && x.code === code; }) : null;
   if (!m || m.role !== 'lead') return { ok: false, error: '팀장 알리미 연결 코드가 맞지 않습니다.' };
   const mine = adMine_(m);
-  return { ok: true, accounts: mine.accounts.filter(function (a) { return a.avg7 || a.yesterday || a.monthSpend || a.last7Avg; })
+  // 원보드 광고 관리에서 '변경이력 읽기'를 체크한 계정만
+  const on = {};
+  adMemoRows_().forEach(function (r) { if (low_(r['이메일']) === m.email && r['분류'] === '변경이력읽기') on[String(r['계정'])] = 1; });
+  return { ok: true, accounts: mine.accounts.filter(function (a) { return on[String(a.customerId)]; })
     .map(function (a) { return { cid: String(a.customerId), mgr: String(adVia_(a, mine.names)) }; }) };
 }
 
@@ -1968,9 +1971,10 @@ ACTIONS.adList = function (me) {
     return o;
   });
   const since = addDays_(today_(), -62);
-  const memos = [], targets = {};
+  const memos = [], targets = {}, watch = {};
   adMemoRows_().forEach(function (r) {
     if (low_(r['이메일']) !== me.email) return;
+    if (r['분류'] === '변경이력읽기') { watch[r['계정']] = 1; return; }
     if (r['분류'] === '기준효율') { targets[r['계정']] = num_(r['내용']); return; }
     if (String(r['날짜']) >= since) memos.push({ id: r.id, cid: String(r['계정']), date: String(r['날짜']), kind: r['분류'], text: String(r['내용']) });
   });
@@ -1984,7 +1988,7 @@ ACTIONS.adList = function (me) {
       mine.forEach(function (a) { if (h.accounts[a.customerId]) hist.rows[a.customerId] = h.accounts[a.customerId]; });
     }
   } catch (e) { hist = null; }
-  return { empty: !data, baseDate: data ? data.baseDate || '' : '', accounts: mine, memos: memos, targets: targets, kinds: AD_MEMO_KINDS.slice(0, 3), hist: hist };
+  return { empty: !data, baseDate: data ? data.baseDate || '' : '', accounts: mine, memos: memos, targets: targets, kinds: AD_MEMO_KINDS.slice(0, 3), hist: hist, watch: watch };
 };
 
 /** 메모 한 줄 저장. kind '기준효율' 은 계정마다 한 줄만 두고 값을 바꿉니다. */
@@ -2010,6 +2014,19 @@ ACTIONS.adMemoSave = function (me, p) {
   return locked_(function () {
     insert_('광고메모', { id: id, '이메일': me.email, '계정': cid, '계정명': text_(p.name, 100), '날짜': date, '분류': kind, '내용': body, '작성시각': now_() });
     return id;
+  });
+};
+
+/** 계정별 '변경이력 읽기' 켜기·끄기. 켠 계정만 알리미가 광고센터에서 변경이력을 읽습니다(계정당 한 줄). */
+ACTIONS.adWatchSave = function (me, p) {
+  adAllowed_(me);
+  const cid = text_(p.cid, 40);
+  if (!cid) throw new Error('계정을 찾을 수 없습니다.');
+  return locked_(function () {
+    const has = adMemoRows_().some(function (r) { return low_(r['이메일']) === me.email && String(r['계정']) === cid && r['분류'] === '변경이력읽기'; });
+    if (p.on && !has) insert_('광고메모', { id: uid_(), '이메일': me.email, '계정': cid, '계정명': text_(p.name, 100), '날짜': today_(), '분류': '변경이력읽기', '내용': 'Y', '작성시각': now_() });
+    if (!p.on && has) remove_('광고메모', function (r) { return low_(r['이메일']) === me.email && String(r['계정']) === cid && r['분류'] === '변경이력읽기'; });
+    return !!p.on;
   });
 };
 

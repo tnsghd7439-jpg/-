@@ -57,6 +57,7 @@ $('backfill').onclick = () => sync(true);
 function histText(x) {
   if (!x) return '광고센터를 열어 두면 15분마다 자동으로 가져와요. 조회만 하고 광고는 바꾸지 않아요.';
   if (!x.ok) return `실패: ${x.error}`;
+  if (x.none) return "읽을 계정이 없어요. 원보드 광고 관리에서 '변경이력 자동 읽기'를 체크해 주세요.";
   return `마지막 성공 ${new Date(x.at).toLocaleString('ko-KR')} · 계정 ${x.accounts}개, 변경 ${x.changes}건` + (x.failed ? ` (못 읽은 계정 ${x.failed}개)` : '');
 }
 $('hist').onclick = () => {
