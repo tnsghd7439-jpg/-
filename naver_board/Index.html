@@ -433,7 +433,7 @@ function start() {
   var bk = ckey('bootstrap'), cached = cget(bk), shown = false;
   if (cached) { show(cached.d, false); shown = true; }
   net('bootstrap', {}).then(function (d) {
-    if (cached && cached.d.me && cached.d.me.email !== d.me.email) { cclear(); shown = false; }  // 다른 사람이 같은 PC에서 열면 저장분 버림
+    if (cached && cached.d.me && (cached.d.me.email !== d.me.email || cached.d.build !== d.build)) { cclear(); shown = false; }  // 다른 사람이 같은 PC에서 열거나 새 버전이 배포되면 저장분 버림
     cput(bk, 'bootstrap', d);
     if (shown) { var day = B.today; B = d; drawHead(); drawTabs(); nudge(true); if (day !== d.today) { cclear(); cput(bk, 'bootstrap', d); go(CUR); } } else show(d, true);
   }).catch(function (e) {
@@ -450,7 +450,7 @@ function show(d, live) {
   {
     B = d;
     drawHead();
-    $('sidefoot').innerHTML = '<button class="linkbtn" onclick="alertSetup()">알리미 연결</button>';
+    $('sidefoot').innerHTML = '<button class="linkbtn" onclick="alertSetup()">알리미 연결</button>' + (d.build && d.build !== 'dev' ? '<div style="margin-top:6px" title="자동 배포된 버전">버전 ' + esc(d.build) + '</div>' : '');
     drawTabs();
     google.script.url.getLocation(function (loc) {
       var want = loc.parameter && loc.parameter.tab;
