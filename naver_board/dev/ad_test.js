@@ -68,6 +68,9 @@ const path = require('path');
     const old = d.accounts.find(x => x.customerId === '3000004');   // 새 합계 항목이 없는 예전 수집분
     const ow = adReportText(old, Object.assign({}, base, { type: 'week', changes: null, memos: [] })), om = adReportText(old, Object.assign({}, base, { type: 'month', month: 'this', changes: null, memos: [] }));
     out.oldData = (ow.text.match(/- 광고비 : .*/) || [''])[0] + ' / ' + (om.text.match(/- 효율 : .*/) || [''])[0] + ' / 안내 ' + (ow.note.length + om.note.length) + '개';
+    // 변경이력을 모르면 "조정 없음"이라고 말하지 않음(미수정 12일로 보이는 계정이라도). 알리미가 읽어 왔고 비어 있을 때만 말함
+    const quiet = { type: 'week', changes: null, memos: [] };
+    out.noClaim = adReportText(old, Object.assign({}, base, quiet)).text; out.claim = adReportText(old, Object.assign({}, base, quiet, { changes: [], auto: true })).text;
     out.all = [day.text, day2.text, out.noFile, out.week, out.weekMail, out.month, out.monthLast, ow.text, om.text].join('\n');
     return out;
   }, { csv, rows });
@@ -89,7 +92,8 @@ const path = require('path');
   ok('당일: 오늘 변경만 사용', r.dayUsed === '8건(' + T + ')', r.dayUsed);
   ok('당일: 원인 → 조치 → 다음 계획', /쇼핑검색_주력상품\n- 캠페인 기준 최근 7일 .*310%.*키워드 3개 입찰가 평균 \d+% 하향 조정하였습니다\. /.test(r.dayText) && /일예산이 최근 7일 중 4일 일찍 소진되어 노출 확보를 위해 캠페인 예산 상향 조정하였습니다/.test(r.dayText));
   ok('당일: 메모가 이유로 들어감', /시즌 종료 대비로 소재 OFF 처리하였습니다/.test(r.dayText) && /주말 데이터 좀더 지켜보고/.test(r.dayText));
-  ok('모르는 이유는 지어내지 않고 물음', /쇼핑검색_신상품/.test(r.dayAsk) && /- 키워드 입찰가 30% 상향 조정하였습니다/.test(r.dayText), r.dayAsk);
+  ok('숫자로 모르는 입찰가 조정은 팀장 기본 이유', /쇼핑검색_신상품\n- 효율이 올라(가|온) .*매출 상승 테스트.* 키워드 입찰가 30% 상향 조정하였습니다/.test(r.dayText) && /상향=기본 문구/.test(r.basis), r.basis);
+  ok('입찰가가 아닌 조정은 지어내지 않고 물음', /키워드 등록/.test(r.dayAsk) && !/신상품/.test(r.dayAsk), r.dayAsk);
   ok('직접 적은 이유 반영', r.typedIn); ok('다른 표현으로 누르면 문장이 바뀜', r.varies);
   ok('엑셀 없이도 작성', /네이버 검색광고\n- /.test(r.noFile) && /400% 후반대/.test(r.noFile) && /시즌 종료 대비/.test(r.noFile));
   ok('주간: 숫자 줄·전주 비교·조정·계획', /- 광고비 : 910,150원/.test(r.week) && /- 효율 : 482%/.test(r.week) && /전주 대비 광고비는/.test(r.week) && /이번주 조정 내용\n- /.test(r.week) && /다음주 계획\n- 주말 데이터/.test(r.week) && /감사합니다!$/.test(r.week));
@@ -97,6 +101,7 @@ const path = require('path');
   ok('월간: 누적 광고비·효율·전월 대비·제안', /- 효율 : 470%/.test(r.month) && /지난달 대비 일평균 광고비는/.test(r.month) && /주요 조정\n- /.test(r.month) && /제안드릴 내용\n- /.test(r.month));
   ok('월간(지난달 마감)', /- 광고비 : 3,720,000원/.test(r.monthLast) && /- 효율 : 520%/.test(r.monthLast));
   ok('예전 수집분은 "약"·최근 7일로 표시', /약 91만원/.test(r.oldData) && /최근 7일 640%/.test(r.oldData) && /안내 2개/.test(r.oldData), r.oldData);
+  ok('변경이력을 모르면 "조정 없음"이라 하지 않음', !/별도 조정 없이/.test(r.noClaim) && /\(이번주 조정 내용을 적어주세요/.test(r.noClaim) && /별도 조정 없이/.test(r.claim));
   ok('이상한 글자 없음(undefined·NaN·null)', !/undefined|NaN|null|\[object/.test(r.all));
   ok('소재 ID·입찰가 원 단위는 문장에 안 넣음', !/n(ad|kw)-|cmp-|\d+원으로/.test(r.dayText));
 
@@ -136,8 +141,13 @@ const path = require('path');
   ok('화면에서 체크하면 저장', await p.evaluate(() => rows_('광고메모').some(x => x['분류'] === '변경이력읽기' && x['계정'] === '3000002')), await p.textContent('#toast'));
   await p.screenshot({ path: dir + '/ad_watch_pc.png' });
   await p.evaluate(() => adReport(AD.list.findIndex(a => a.customerId === '3000001'))); await p.waitForTimeout(300);
+  await p.waitForTimeout(300);
   ok('파일 없이 보고문에 자동 반영', /알리미가 가져온 변경이력/.test(await p.textContent('.rp-opt')) && /키워드 입찰가 20% 하향 조정하였습니다/.test(await p.inputValue('#rp_text')) && /캠페인 예산 상향 조정하였습니다/.test(await p.inputValue('#rp_text')), (await p.textContent('.rp-opt')).replace(/\s+/g, ' ').slice(0, 70));
   await p.screenshot({ path: dir + '/ad_auto_pc.png' });
+  // 화면에 예전 목록이 남아 있어도(알리미가 방금 보낸 것을 아직 못 받은 상태) 창을 열면 새로 받아 반영
+  await p.evaluate(() => { closeModal(); AD.hist = null; adReport(AD.list.findIndex(a => a.customerId === '3000001')); });
+  const first = await p.textContent('.rp-opt'); await p.waitForTimeout(400);
+  ok('창을 열면 방금 가져온 변경이력을 새로 받아 반영', !/알리미가 가져온/.test(first) && /알리미가 가져온 변경이력/.test(await p.textContent('.rp-opt')));
   await p.evaluate(() => closeModal());
 
   // 화면: 목록 → 메모 저장 → 보고문 창(파일 올리기·복사)
