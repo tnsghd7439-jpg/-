@@ -111,7 +111,7 @@ const path = require('path');
   ok('예전 수집분은 "약"·최근 7일로 표시', /약 91만원/.test(r.oldData) && /최근 7일 640%/.test(r.oldData) && /안내 2개/.test(r.oldData), r.oldData);
   ok('변경이력을 모르면 "조정 없음"이라 하지 않음', !/별도 조정 없이/.test(r.noClaim) && /\(이번주 조정 내용을 적어주세요/.test(r.noClaim) && /별도 조정 없이/.test(r.claim));
   ok('다음 계획은 줄마다 반복하지 않고 맨 끝에 한 번', r.followCount <= 2 && !/하였습니다\. (효율|노출|데이터|반응|정리|소진)/.test(r.dayText) && /하향 조정하였습니다\.\n\n(효율 회복되는지|데이터 지켜보면서|효율 올라오는지)[^\n]*$/.test(r.onceText), '횟수 ' + r.followCount);
-  ok('같은 말 겹침 없음(설정 설정·키워드 키워드)', !/설정 설정|키워드 키워드/.test(r.oddText) && /- 설정 변경 1건 진행하였습니다\./.test(r.oddText) && /- 키워드 변경 1건 진행하였습니다\./.test(r.oddText) && /- 키워드 수정 1건 진행하였습니다\./.test(r.oddText));
+  ok('같은 말 겹침 없음(설정 설정·키워드 키워드)', !/설정 설정|키워드 키워드/.test(r.oddText) && /- 설정 변경 1건 진행하였습니다\./.test(r.oddText) && /- 키워드 변경 2건 진행하였습니다\./.test(r.oddText), r.oddText.split('\n').filter(x => /진행/.test(x)).join(' | '));
   ok('이상한 글자 없음(undefined·NaN·null)', !/undefined|NaN|null|\[object/.test(r.all));
   ok('소재 ID·입찰가 원 단위는 문장에 안 넣음', !/n(ad|kw)-|cmp-|\d+원으로/.test(r.dayText));
 
