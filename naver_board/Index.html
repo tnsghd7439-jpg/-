@@ -1825,7 +1825,8 @@ function adGroups(a, changes, opt) {
       what = cnt + ' 입찰가 ' + (n > 1 ? '평균 ' : '') + Math.abs(avg).toFixed(0) + '% ' + act.slice(-2) + ' 조정';
     } else if (act.indexOf('예산') === 0) what = cnt + ' 예산 ' + act.slice(-2) + ' 조정';
     else if (act === 'ON' || act === 'OFF') what = cnt + ' ' + act + ' 처리';
-    else if (act === '기타') what = c0.target + ' ' + (c0.kind || '설정') + ' ' + n + '건 진행';
+    // 종류를 모르는 변경: '설정 설정 변경'처럼 같은 말이 겹치지 않게(변경 유형에 이미 대상이 들어 있으면 그것만)
+    else if (act === '기타') { var kd = String(c0.kind || '').trim(); what = (!kd ? c0.target + ' 변경' : kd.indexOf(c0.target) === 0 ? kd : c0.target + ' ' + kd) + ' ' + n + '건 진행'; }
     else what = cnt + ' ' + act;
     var typed = (opt.reasons || {})[k], memo = !typed && (opt.memos || []).filter(function (m) { var s = chNorm(rpShort(c0.campaign)); return s && chNorm(m.text).indexOf(s) >= 0; })[0];
     var g = opt.noGuess ? { text: '' } : adGuess(act, camp, hit, opt.target, opt.seed + idx), reason = '', basis = '-';
@@ -1837,7 +1838,7 @@ function adGroups(a, changes, opt) {
     var follow = rpPick(RP_FOLLOW[act] || ['데이터 지켜보면서 조정하겠습니다.'], opt.seed, idx);
     if ((act === '입찰가 하향' || act === '예산 하향') && camp && camp.roas7 != null && camp.roas7 >= opt.target) follow = '효율 유지되는지 지켜보면서 조정하겠습니다.';
     return { key: k, campaign: c0.campaign, action: act, target: c0.target, n: n, what: what, reason: reason, basis: basis, camp: camp, follow: follow, usedMemo: memo ? memo.id : '',
-      line: ('- ' + (reason ? reason + ' ' : '') + what + '하였습니다. ' + follow).trim() };
+      line: '- ' + (reason ? reason + ' ' : '') + what + '하였습니다.' };   // 다음 계획은 줄마다 붙이지 않고 맨 끝에 한 번만(사용자 지시 2026-11-30)
   });
 }
 /** 계정 현황 한 줄 (당일 보고용) */
@@ -1897,7 +1898,11 @@ function adReportText(a, o) {
     L.push('');
     if (needCharge) L.push('더불어 비즈머니 잔액이 얼마 남지 않아 네이버 검색광고 광고비 충전한번 부탁드립니다!');
     var pl = plan(day < o.today ? day : o.today, o.today);
-    L = L.concat(pl.length ? pl : [rpPick(RP_CLOSE, seed)]);
+    // 맺음말 한 번: 다음 계획 메모 → 가장 많은 조정 종류의 다음 계획 → 기본 맺음말
+    var cnt = {}, top = null;
+    groups.forEach(function (g) { cnt[g.action] = (cnt[g.action] || 0) + g.n; if (g.follow && (!top || cnt[g.action] > cnt[top.action])) top = g; });
+    var kinds = Object.keys(cnt).filter(function (k) { return k !== '기타' && k !== '삭제'; });
+    L = L.concat(pl.length ? pl : [top && kinds.length === 1 ? top.follow : rpPick(RP_CLOSE, seed)]);
     if (!groups.length && !extra.length) note.push('변경이력 엑셀도 오늘 메모도 없어 성과 숫자만 들어갔어요.');
     return { text: L.join('\n'), groups: groups, ask: groups.filter(function (g) { return !g.reason; }), note: note, day: day, used: ch.length };
   }
