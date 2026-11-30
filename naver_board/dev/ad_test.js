@@ -71,6 +71,14 @@ const path = require('path');
     // 변경이력을 모르면 "조정 없음"이라고 말하지 않음(미수정 12일로 보이는 계정이라도). 알리미가 읽어 왔고 비어 있을 때만 말함
     const quiet = { type: 'week', changes: null, memos: [] };
     out.noClaim = adReportText(old, Object.assign({}, base, quiet)).text; out.claim = adReportText(old, Object.assign({}, base, quiet, { changes: [], auto: true })).text;
+    // 맺음말은 줄마다 붙이지 않고 맨 끝에 한 번만 / 종류 모르는 변경은 같은 말이 겹치지 않게
+    const only = adReportText(a, Object.assign({}, base, { type: 'day', memos: [], changes: ch.filter(c => c.action === '입찰가 하향' && c.date === B.today) }));
+    out.onceText = only.text; out.followCount = (day.text.match(/지켜보|체크하겠|체크해보/g) || []).length;
+    const odd = adReportText(a, Object.assign({}, base, { type: 'day', memos: [], changes: [
+      { date: B.today, campaign: '쇼핑검색_주력상품', adgroup: '', id: '', target: '설정', action: '기타', delta: null, kind: '설정 변경' },
+      { date: B.today, campaign: '쇼핑검색_주력상품', adgroup: '', id: 'nkw-1', target: '키워드', action: '기타', delta: null, kind: '키워드 변경' },
+      { date: B.today, campaign: '쇼핑검색_주력상품', adgroup: '', id: 'nkw-2', target: '키워드', action: '기타', delta: null, kind: '키워드 수정' }] }));
+    out.oddText = odd.text;
     out.all = [day.text, day2.text, out.noFile, out.week, out.weekMail, out.month, out.monthLast, ow.text, om.text].join('\n');
     return out;
   }, { csv, rows });
@@ -90,7 +98,7 @@ const path = require('path');
   ok('엑셀로 읽어도 같은 결과', r.xlsx === '같음' || /^건너뜀/.test(r.xlsx), r.xlsx);
   ok('다른 파일은 안내', /변경이력 칸/.test(r.wrongFile), r.wrongFile);
   ok('당일: 오늘 변경만 사용', r.dayUsed === '8건(' + T + ')', r.dayUsed);
-  ok('당일: 원인 → 조치 → 다음 계획', /쇼핑검색_주력상품\n- 캠페인 기준 최근 7일 .*310%.*키워드 3개 입찰가 평균 \d+% 하향 조정하였습니다\. /.test(r.dayText) && /일예산이 최근 7일 중 4일 일찍 소진되어 노출 확보를 위해 캠페인 예산 상향 조정하였습니다/.test(r.dayText));
+  ok('당일: 원인 → 조치 → 다음 계획', /쇼핑검색_주력상품\n- 캠페인 기준 최근 7일 .*310%.*키워드 3개 입찰가 평균 \d+% 하향 조정하였습니다\.\n/.test(r.dayText) && /일예산이 최근 7일 중 4일 일찍 소진되어 노출 확보를 위해 캠페인 예산 상향 조정하였습니다/.test(r.dayText));
   ok('당일: 메모가 이유로 들어감', /시즌 종료 대비로 소재 OFF 처리하였습니다/.test(r.dayText) && /주말 데이터 좀더 지켜보고/.test(r.dayText));
   ok('숫자로 모르는 입찰가 조정은 팀장 기본 이유', /쇼핑검색_신상품\n- 효율이 올라(가|온) .*매출 상승 테스트.* 키워드 입찰가 30% 상향 조정하였습니다/.test(r.dayText) && /상향=기본 문구/.test(r.basis), r.basis);
   ok('입찰가가 아닌 조정은 지어내지 않고 물음', /키워드 등록/.test(r.dayAsk) && !/신상품/.test(r.dayAsk), r.dayAsk);
@@ -102,6 +110,8 @@ const path = require('path');
   ok('월간(지난달 마감)', /- 광고비 : 3,720,000원/.test(r.monthLast) && /- 효율 : 520%/.test(r.monthLast));
   ok('예전 수집분은 "약"·최근 7일로 표시', /약 91만원/.test(r.oldData) && /최근 7일 640%/.test(r.oldData) && /안내 2개/.test(r.oldData), r.oldData);
   ok('변경이력을 모르면 "조정 없음"이라 하지 않음', !/별도 조정 없이/.test(r.noClaim) && /\(이번주 조정 내용을 적어주세요/.test(r.noClaim) && /별도 조정 없이/.test(r.claim));
+  ok('다음 계획은 줄마다 반복하지 않고 맨 끝에 한 번', r.followCount <= 2 && !/하였습니다\. (효율|노출|데이터|반응|정리|소진)/.test(r.dayText) && /하향 조정하였습니다\.\n\n(효율 회복되는지|데이터 지켜보면서|효율 올라오는지)[^\n]*$/.test(r.onceText), '횟수 ' + r.followCount);
+  ok('같은 말 겹침 없음(설정 설정·키워드 키워드)', !/설정 설정|키워드 키워드/.test(r.oddText) && /- 설정 변경 1건 진행하였습니다\./.test(r.oddText) && /- 키워드 변경 2건 진행하였습니다\./.test(r.oddText), r.oddText.split('\n').filter(x => /진행/.test(x)).join(' | '));
   ok('이상한 글자 없음(undefined·NaN·null)', !/undefined|NaN|null|\[object/.test(r.all));
   ok('소재 ID·입찰가 원 단위는 문장에 안 넣음', !/n(ad|kw)-|cmp-|\d+원으로/.test(r.dayText));
 
