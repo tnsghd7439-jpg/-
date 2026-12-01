@@ -318,6 +318,12 @@
   .rp-target{margin-left:auto;white-space:nowrap} .rp-target input{width:84px;min-height:32px;padding:4px 8px}
   .rp-ask{margin-top:10px;border:1px solid var(--warn-line);background:var(--warn-bg);border-radius:var(--r);padding:10px 12px}
   .rp-ask input{flex:1;min-width:0}
+  /* 오늘 점검: 항상 떠 있는 중요 공지 */
+  .pinbox{display:grid;gap:8px;margin-bottom:14px}
+  .pin{border:1px solid var(--bad-line);background:var(--bad-bg);border-radius:var(--r);padding:10px 16px}
+  .pin .ct{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap} .pin .t{font-weight:800} .pin .meta{color:var(--ink3);font-size:var(--fs-xs);margin-left:auto}
+  .pin .body{margin-top:4px;white-space:pre-wrap;overflow-wrap:anywhere}
+  .stat .v.up{color:var(--ok)}
   @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -466,7 +472,7 @@ function show(d, live) {
 /** 첫 화면이 뜬 뒤, 자주 여는 탭을 하나씩 미리 받아 둠(누르면 바로 보이게) */
 function prefetch() {
   var L = isLead(), me = B.me.email;  // 각 화면이 보내는 값과 똑같이(같은 열쇠로 저장되게)
-  var list = [['taskList', { email: L ? ST.taskWho : me }], ['perf', { email: L ? ST.perfWho : '' }], ['checkView', { email: L ? ST.checkWho : '' }],
+  var list = [['perf', { email: L ? ST.perfWho : '' }], ['checkView', { email: L ? ST.checkWho : '' }],
     ['goalList', { email: L ? ST.planWho : me }], ['failureList', { email: L ? ST.planWho : me, all: !L }], ['today', undefined], ['noticeList', undefined], ['mediaNoticeList', undefined]];
   (function next(i) {
     if (i >= list.length) return;
@@ -476,13 +482,14 @@ function prefetch() {
   })(0);
 }
 
-/* 메뉴: PC 왼쪽 4묶음(오늘·성과·자료·팀장 전용), 모바일 아래 5칸(점검·할일·영업노트·실적·더보기) */
-var NAV_GROUPS = [['오늘', ['check', 'ad', 'task', 'sales', 'calendar']], ['성과', ['perf', 'plan']], ['자료', ['notice', 'solution', 'guide']]];
+/* 메뉴: PC 왼쪽 4묶음(오늘·성과·자료·팀장 전용), 모바일 아래 5칸(점검·실적·액션플랜·공지·더보기) */
+var NAV_GROUPS = [['오늘', ['check', 'ad', 'calendar']], ['성과', ['perf', 'plan']], ['자료', ['notice', 'solution', 'guide']]];
+var BOTTOM = ['check', 'perf', 'plan', 'notice'];   // 휴대폰 아래 탭(나머지는 더보기)
 var NAV_SHORT = { check: '점검', ad: '광고 관리', task: '할일', sales: '영업노트', perf: '실적', plan: '액션플랜', calendar: '캘린더', notice: '공지', solution: '솔루션', guide: '가이드', admin: '팀 현황' };
 function navBadges() {
   var b = B.badges || {};
   // 빨강 = 오늘 손댈 것, 연초록 = 남은 개수, 0이면 숨김
-  return { sales: [b.calls, true], task: [b.todo, false], notice: [b.unread, false], plan: [isLead() ? (b.pending || 0) + (b.talk || 0) : 0, true] };
+  return { notice: [b.unread, false], plan: [isLead() ? (b.pending || 0) + (b.talk || 0) : 0, true] };
 }
 function nb(x) { return x && x[0] ? '<span class="nb' + (x[1] ? ' red' : '') + '">' + x[0] + '</span>' : ''; }
 function drawTabs() {
@@ -498,7 +505,7 @@ function drawTabs() {
   var lead = B.tabs.filter(function (t) { return t.lead; });
   h += rest + (lead.length ? '<div class="nav-sep"></div><div class="nav-group">팀장 전용</div>' + lead.map(function (t) { return item(t.id); }).join('') : '');
   $('tabs').innerHTML = h;
-  var bottom = ['check', 'task', 'sales', 'perf'].filter(function (id) { return has[id]; });
+  var bottom = BOTTOM.filter(function (id) { return has[id]; });
   var inMore = B.tabs.filter(function (t) { return bottom.indexOf(t.id) < 0; });
   var moreN = inMore.reduce(function (s, t) { var c = cnt[t.id]; return s + (c && c[1] ? c[0] || 0 : 0); }, 0);
   $('tabbar').innerHTML = bottom.map(function (id) {
@@ -507,7 +514,7 @@ function drawTabs() {
 }
 /** 모바일 '더보기': 아래 탭에 없는 메뉴 목록 */
 function viewMore() {
-  var cnt = navBadges(), bottom = ['check', 'task', 'sales', 'perf'];
+  var cnt = navBadges(), bottom = BOTTOM;
   $('view').innerHTML = '<div class="head"><div><h2>더보기</h2></div></div><div class="more-list">' + B.tabs.filter(function (t) { return bottom.indexOf(t.id) < 0; }).map(function (t) {
     return '<button class="nav-item' + (t.lead ? ' lead' : '') + '" onclick="go(\'' + t.id + '\')">' + esc(t.name) + nb(cnt[t.id]) + '</button>';
   }).join('') + '</div><p class="small muted" style="margin-top:14px"><button class="linkbtn" onclick="alertSetup()">알리미 연결</button></p>';
@@ -794,21 +801,55 @@ function usageBlock(u) {
   return '<div class="sec"><h3>이용 현황 <span class="muted small">' + esc(u.month) + ' · 근무일 ' + u.workdays + '일</span></h3>'
     + '<p class="muted small" style="margin:-6px 0 10px">접속·탭 사용은 자동으로 기록됩니다. 공지 확인 시간은 공지가 올라온 뒤 확인을 누르기까지 걸린 평균입니다.</p>'
     + '<div class="scroll"><table class="tbl"><tr><th>팀원</th><th class="r">접속일</th><th class="r">접속</th><th>마지막 접속</th>' + tabs.map(function (t) { return '<th class="r">' + t + '</th>'; }).join('')
-    + '<th class="r">공지 확인</th><th class="r">재알림</th><th class="r">할일 완료</th><th class="r">가망건</th><th class="r">통화</th><th class="r">계약</th><th class="r">밀린 연락</th><th>알리미</th></tr>'
+    + '<th class="r">공지 확인</th><th class="r">재알림</th><th>알리미</th></tr>'
     + u.members.map(function (m) {
       var s = m.usage, low = s.days < u.workdays * 0.6;
       return '<tr' + (low ? ' class="warn"' : '') + '><td><b>' + esc(m.name) + '</b></td><td class="r">' + s.days + '</td><td class="r">' + s.opens + '</td><td>' + (s.last ? esc(md(s.last)) + ' ' + esc(s.last.slice(11)) : '<span class="muted">없음</span>') + '</td>'
         + tabs.map(function (t) { return '<td class="r">' + (s.tabs[t] || '') + '</td>'; }).join('')
         + '<td class="r">' + (m.noticeDelay == null ? '-' : m.noticeDelay < 60 ? m.noticeDelay + '분' : Math.round(m.noticeDelay / 6) / 10 + '시간') + '</td><td class="r">' + (s.popups || '') + '</td>'
-        + '<td class="r">' + (m.tasks.rate == null ? '-' : m.tasks.rate + '%') + '</td><td class="r">' + m.sales.open + '</td><td class="r">' + m.sales.calls + '</td><td class="r">' + m.sales.contracts + '</td>'
-        + '<td class="r">' + (m.sales.overdue ? '<span class="down">' + m.sales.overdue + '</span>' : '0') + '</td><td>' + (s.alerter ? esc(md(s.alerter)) + ' ' + esc(s.alerter.slice(11)) : '<span class="muted">기록 없음</span>') + '</td></tr>';
+        + '<td>' + (s.alerter ? esc(md(s.alerter)) + ' ' + esc(s.alerter.slice(11)) : '<span class="muted">기록 없음</span>') + '</td></tr>';
     }).join('') + '</table></div><p class="muted small" style="margin-top:6px">접속일이 근무일의 60% 미만이면 주황색으로 표시합니다.</p></div>';
 }
 
 /* ───────── 오늘 점검 (6팀 일일점검 흡수) ───────── */
+/** 오늘 점검 맨 위: 중요 공지(팀장이 '중요'로 올린 공지)는 확인 여부와 상관없이 항상 보임 */
+function pinnedNotices(list) {
+  var imp = (list || []).filter(function (n) { return n.important; }).slice(0, 5);
+  if (!imp.length) return '';
+  return '<div class="pinbox">' + imp.map(function (n) {
+    return '<div class="pin"><div class="ct"><span class="tag bad">중요</span><span class="t">' + esc(n.title) + '</span><span class="meta">' + esc(n.author) + ' · ' + esc(String(n.at).slice(5, 10)) + '</span></div><div class="body small">' + linkify(n.body) + '</div></div>';
+  }).join('') + '</div>';
+}
+/** 오늘 점검 맨 위: 이번 달 누적 매출과 지난달 같은 기간 비교, 이번 달 매출 목표 달성률(팀장 = 팀 또는 고른 팀원, 팀원 = 본인) */
+function monthSummary(perf, goals, label) {
+  var x = perf && perf.daily; if (!x) return '';
+  var UNIT = { '원': 1, '천원': 1e3, '만원': 1e4, '백만원': 1e6, '억': 1e8, '억원': 1e8 };
+  var tgt = 0, done = 0;
+  (goals || []).forEach(function (g) {
+    var u = UNIT[String(g.unit || '').trim()];
+    if (g.category !== '광고매출' || !u || g.status !== '승인' || g.start > x.latest || g.end < x.latest) return;
+    if (g.period === '월') { tgt += g.target * u; done += g.achieved * u; }
+    else if (g.period === '분기' && g.month) { tgt += g.month.target * u; done += g.month.done * u; }
+  });
+  var up = (x.media || []).filter(function (m) { return m.mtd > m.prevMtd; }).sort(function (a, b) { return (b.mtd - b.prevMtd) - (a.mtd - a.prevMtd); })[0];
+  var dn = (x.media || []).filter(function (m) { return m.mtd < m.prevMtd; }).sort(function (a, b) { return (a.mtd - a.prevMtd) - (b.mtd - b.prevMtd); })[0];
+  var h = '<div class="stats" style="margin-bottom:16px"><div class="stat"><div class="l">' + esc(label) + ' 이번 달 누적 ' + md(x.month + '-01') + '~' + md(x.latest) + '</div><div class="v">' + won(x.mtd) + '</div><div class="d">'
+    + (x.hasPrev ? chg(x.mtd, x.prevMtd) + ' <span class="muted">지난달 같은 기간 ' + won(x.prevMtd) + '</span>' : '<span class="muted">지난달 일별 데이터 없음</span>') + '</div></div>';
+  h += '<div class="stat"><div class="l">이번 달 매출 목표 달성률</div>' + (tgt
+    ? '<div class="v' + (done >= tgt ? ' up' : '') + '">' + (Math.round(done / tgt * 1000) / 10) + '%</div><div class="d"><span class="muted">목표 ' + won(tgt) + ' 중 ' + won(done) + '</span></div>'
+    : '<div class="v muted" style="font-size:18px">목표 없음</div><div class="d"><button class="linkbtn" onclick="go(\'plan\')">액션플랜에서 월 매출 목표 등록</button></div>') + '</div>';
+  if (x.hasPrev && (up || dn)) h += '<div class="stat"><div class="l">매체별 변화(지난달 같은 기간 대비)</div><div class="d" style="margin-top:6px">'
+    + (dn ? '<div><b>' + esc(dn.media) + '</b> ' + chg(dn.mtd, dn.prevMtd) + ' <span class="muted">' + won(dn.mtd - dn.prevMtd) + '</span></div>' : '')
+    + (up ? '<div><b>' + esc(up.media) + '</b> ' + chg(up.mtd, up.prevMtd) + ' <span class="muted">+' + won(up.mtd - up.prevMtd) + '</span></div>' : '') + '</div></div>';
+  return h + '</div>';
+}
 function viewCheck() {
   var who = isLead() ? ST.checkWho : '';
-  call('checkView', { email: who }).then(function (d) {
+  var soft = function (p, v) { return p.catch(function () { return v; }); };   // 요약·공지는 못 받아도 점검 화면은 그대로
+  var whoName = !isLead() ? B.me.name : who ? (B.members.filter(function (m) { return m.email === who; })[0] || {}).name || '' : '팀 전체';
+  Promise.all([call('checkView', { email: who }), soft(call('perf', { email: isLead() ? who || '' : '' }), null),   // 미리 받아 둔 것과 같은 열쇠로(바로 뜨게)
+    soft(call('goalList', { email: isLead() ? who || '' : B.me.email }), []), soft(call('noticeList'), [])]).then(function (r) {
+    var d = r[0], top = pinnedNotices(r[3]) + monthSummary(r[1], r[2], whoName);
     var acc = d.empty ? [] : (d.data.accounts || []);
     var lv = function (a, l) { return (a.alerts || []).some(function (x) { return x.level === l; }); };
     var urgent = acc.filter(function (a) { return lv(a, 'urgent'); }).length;
@@ -817,6 +858,7 @@ function viewCheck() {
     var spend = acc.reduce(function (t, a) { return t + (Number(a.yesterday) || 0); }, 0);
     var h = '<div class="head"><div><h2>오늘 점검</h2><p>' + (d.empty ? '' : esc((d.data.baseDate || '').slice(5).replace('-', '/')) + ' 광고비 기준 · ' + esc(d.updatedAt || '') + ' 수집 · ') + '계정명·캠페인을 누르면 네이버 광고센터로 이동합니다</p></div>'
       + (isLead() ? '<select style="width:auto" onchange="ST.checkWho=this.value;viewCheck()">' + memberOpts(who, true) + '</select>' : '') + '</div>';
+    h += top;
     h += '<div class="row" style="justify-content:space-between;align-items:flex-end;margin-bottom:16px"><div class="todo-strip" style="margin:0">'
       + '<div class="ts' + (urgent ? ' bad' : '') + '"><b>' + urgent + '</b><span>긴급<br><span style="font-weight:500">오늘 광고 멈춤</span></span></div>'
       + '<div class="ts' + (warnN ? ' warn' : '') + '"><b>' + warnN + '</b><span>주의<br><span style="font-weight:500">이번 주 안에</span></span></div>'
@@ -887,7 +929,11 @@ function noticePopup() {
   });
 }
 function ackAll(ids) {
-  call('noticeAck', { ids: ids }).then(function (b) { B.badges = b; drawTabs(); closeModal(); toast('확인했어요'); if (CUR === 'notice') viewNotice(); }).catch(fail);
+  // 누르면 바로 닫음(서버 응답을 기다리지 않음). 저장이 실패하면 알려 주고, 다음 알림 때 다시 뜸
+  closeModal(); toast('확인했어요');
+  if (B.badges) { B.badges.unread = 0; drawTabs(); }
+  call('noticeAck', { ids: ids }).then(function (b) { B.badges = b; drawTabs(); if (CUR === 'notice') viewNotice(); else if (CUR === 'check') viewCheck(); })
+    .catch(function (e) { toast('확인을 저장하지 못했어요. 잠시 뒤 다시 눌러 주세요. (' + (e && e.message || e) + ')', true); });
 }
 
 function viewNotice() {

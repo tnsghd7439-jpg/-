@@ -1,68 +1,78 @@
-// 영업노트·할일·오늘·이용 기록 흐름 점검 (가짜 구글 환경)
+// 오늘 묶음·이용 기록·목표 자동 집계 + (2026-12-01) 할일·영업노트 제거, 오늘 점검의 월 요약·중요 공지, 공지 확인 즉시 닫힘 점검
 const { chromium } = require('playwright');
 (async () => {
-  const dir = require('path').resolve(process.argv[2]); const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 1280, height: 900 } });
-  const log = []; p.on('pageerror', e => log.push('PAGEERR ' + e.message));
+  const dir = require('path').resolve(process.argv[2]); const b = await chromium.launch(); const log = []; let bad = 0;
+  const ok = (n, c, m) => { if (!c) bad++; log.push((c ? '통과 ' : '실패 ') + n + (m ? ' · ' + m : '')); };
+  const p = await b.newPage({ viewport: { width: 1280, height: 900 } });
+  p.on('pageerror', e => { bad++; log.push('PAGEERR ' + e.message); });
   await p.goto('file://' + dir + '/board_a.html'); await p.waitForTimeout(900);
   const r = await p.evaluate(() => {
-    const A = 'a@mymp.co.kr', C = 'c@mymp.co.kr', L = 'lead@mymp.co.kr';
+    const A = 'a@mymp.co.kr', L = 'lead@mymp.co.kr', out = {};
     const run = (u, a, pl) => { window.__USER = u; return JSON.parse(api(a, pl || {})); };
-    const out = {};
+    const bs = run(A, 'bootstrap').data;
+    out.tabs = bs.tabs.map(t => t.id).join(',');
     const t = run(A, 'today').data;
-    out.today = JSON.stringify({ calls: t.calls.map(c => c.company + (c.overdue ? '(지남)' : '')).join(','), tasks: t.tasks.map(x => x.title).join(','), goals: t.goals.length });
-    const ll = run(A, 'leadList').data;
-    out.leads = (ll.error || '오류없음') + ' / ' + ll.leads.map(l => l.grade + ':' + l.company + (l.overdue ? '(지남)' : l.due ? '(오늘)' : '')).join(' | ');
-    out.otherCannotSee = run(C, 'leadList').data.leads.map(l => l.company).join(',') + ', 남의 가망건 기록=' + run(C, 'leadHistory', { id: window.__L1 }).error;
-    out.leadSeesAll = run(L, 'leadList', {}).data.leads.length;
-    out.history = run(A, 'leadHistory', { id: window.__L1 }).data.map(c => c.result + ' ' + c.memo).join(',');
-    const imp = run(A, 'taskImport', { items: parseTodos({ todos: [
-      { text: '광고비 소진 체크', category: '관리', repeat: 'daily', time: '10:00' },
-      { title: '견적 회신', done: true },
-      { title: '[바른김치] 영업 다음 연락 · 11/12 14:00' },
-      { title: '주간 리포트 발송', type: '영업', repeat: 'weekly', days: [1, 3] },
-      { title: '비즈머니 잔액 확인', repeat: '매일' } ] }).items }).data;
-    out.import = JSON.stringify(imp) + ' 할일수=' + run(A, 'taskList').data.length;
-    out.flushed = rows_('이용기록').length + '줄 시트로 이동, 저장소 남은 어제 키=' + Object.keys(window.__PROPS).filter(k => k.indexOf('U|' + addDays_(today_(), -1)) === 0).length;
+    out.today = JSON.stringify({ calls: t.calls.length, tasks: t.tasks.length, goals: t.goals.length });
+    // 영업노트_DB·할일 시트를 읽지 않는지: 가짜 드라이브 조회 횟수와 시트 읽기 횟수
+    let drive = 0; const orig = DriveApp.getFilesByName; DriveApp.getFilesByName = function (n) { if (n === '영업노트_DB') drive++; return orig.apply(this, arguments); };
+    delete window.__CACHE.noteDb; MEMO_ = {}; window.__USER = A; window.__CALLS = 0; api('today', {}); api('calendar', { month: today_().slice(0, 7) }); out.noteReads = drive;
+    DriveApp.getFilesByName = orig;
+    out.flushed = rows_('이용기록').length + '줄';
     const us = run(L, 'usageStats', {}).data.members.find(m => m.email === A);
-    out.usage = JSON.stringify({ days: us.usage.days, opens: us.usage.opens, tabs: us.usage.tabs, alerter: us.usage.alerter, tasks: us.tasks, sales: us.sales });
+    out.usage = JSON.stringify({ days: us.usage.days, opens: us.usage.opens });
     window.__USER = A; const code = JSON.parse(api('alertCode', {})).data.code; const al = alerts_(code);
-    out.alerts = 'calls=' + al.calls.map(c => c.company + '@' + c.at.slice(11)).join(',') + ' tasks=' + al.tasks.length + ' now=' + al.now;
-    out.calendar = run(A, 'calendar', { month: today_().slice(0, 7) }).data.calls.map(c => c.date.slice(8) + ' ' + c.company).join(',');
+    out.alerts = 'calls=' + al.calls.length + ' tasks=' + al.tasks.length + ' ok=' + al.ok;
     const ev = run(L, 'evaluation', { email: A }).data;
-    out.eval = JSON.stringify({ salesNote: ev.salesNote, calls: ev.calls.length, tasks: ev.tasks, usageDays: ev.usage.days });
+    out.eval = JSON.stringify({ calls: ev.calls.length, usageDays: ev.usage.days });
     { window.__USER = L; MEMO_ = {}; run(L, 'goalSave', { email: A, period: '분기', base: today_(), category: '신규 계약', title: '신규 계약', target: 12, unit: '건', plan: '매일 콜' });
-      run(L, 'goalSave', { email: A, period: '월', base: today_(), category: '광고매출', title: '월 매출', target: 3000, unit: '만원', plan: '증액 제안' });
+      run(L, 'goalSave', { email: A, period: '월', base: addDays_(today_(), -1), category: '광고매출', title: '월 매출', target: 3000, unit: '만원', plan: '증액 제안' });
       run(L, 'goalList', { email: A }).data.filter(g => g.status === '대기').forEach(g => run(L, 'goalReview', { id: g.id, decision: '승인' }));
       const gl = run(A, 'goalList', { email: A }).data;
       const nb = gl.find(g => g.category === '신규 계약' && g.period === '분기'), sl = gl.find(g => g.title === '월 매출');
-      run(A, 'checkSave', { goalId: nb.id, date: today_(), result: '달성', amount: 99 });
-      const after = run(A, 'goalList', { email: A }).data.find(g => g.id === nb.id);
-      out.autoGoal = JSON.stringify({ newbiz: [nb.auto, nb.achieved, nb.month && nb.month.done, nb.week && nb.week.done, nb.autoToday], checkAmt: after.todayCheck.amount, sales: [sl.auto, sl.achieved] }); }
-    out.taskPerm = run(C, 'taskDone', { id: run(A, 'taskList').data[0].id }).error;
+      out.autoGoal = JSON.stringify({ newbiz: [nb.auto, nb.achieved], sales: [sl.auto, sl.achieved > 0] }); }
+    run(L, 'noticeSave', { type: '팀장 공지', title: '중요 고정 공지', body: '오늘 점검에 항상 보여야 함', important: true });
     window.__USER = A;
     return out;
   });
-  Object.keys(r).forEach(k => log.push(k + ': ' + r[k]));
-  // 화면: 영업노트 → 통화 결과 적기 모달, 액션플랜, 오늘 팝업, 팀 현황
-  await p.evaluate(() => { closeModal(); go('sales'); }); await p.waitForTimeout(500); await p.screenshot({ path: dir + '/s_sales.png', fullPage: true });
-  const order = await p.evaluate(() => [...document.querySelectorAll('.card')].map(c => (c.querySelector('.t') || {}).textContent + ': ' + [...c.querySelectorAll('.lead-row b')].filter(b => !b.closest('.when')).map(b => b.textContent).join(',')).join(' / '));
-  log.push('화면 순서: ' + order);
-  await p.evaluate(() => { ST.salesDue = '기한 지남'; viewSales(); }); await p.waitForTimeout(400);
-  log.push('기한 지남만: ' + await p.evaluate(() => [...document.querySelectorAll('.lead-row')].length + '건'));
-  await p.evaluate(() => { ST.salesDue = '전체'; openLead('N7'); }); await p.waitForTimeout(500);
-  log.push('바로가기 강조: ' + await p.evaluate(() => (document.querySelector('.lead-row.flash') || {}).id));
-  await p.evaluate(() => { closeModal(); go('task'); }); await p.waitForTimeout(500); await p.screenshot({ path: dir + '/s_task.png', fullPage: true });
-  await p.evaluate(() => importForm()); await p.waitForTimeout(200); await p.screenshot({ path: dir + '/s_import.png' });
-  await p.evaluate(() => { closeModal(); go('plan'); }); await p.waitForTimeout(600); await p.screenshot({ path: dir + '/s_plan.png', fullPage: true });
-  await p.evaluate(() => todayPopup()); await p.waitForTimeout(400); await p.screenshot({ path: dir + '/s_today.png' });
-  const q = await b.newPage({ viewport: { width: 1280, height: 900 } }); q.on('pageerror', e => log.push('PAGEERR(lead) ' + e.message));
+  ok('메뉴에서 할일·영업노트 빠짐', !/sales|task/.test(r.tabs), r.tabs);
+  ok('오늘 묶음은 목표만(연락·할일 없음)', /"calls":0,"tasks":0/.test(r.today), r.today);
+  ok('영업노트_DB를 찾지도 읽지도 않음', r.noteReads === 0, r.noteReads + '번');
+  ok('이용 기록 옮기기·접속 집계는 그대로', /줄/.test(r.flushed) && /"days":/.test(r.usage), r.flushed + ' ' + r.usage);
+  ok('알리미 응답 정상(연락·할일 0)', r.alerts === 'calls=0 tasks=0 ok=true', r.alerts);
+  ok('평가자료·목표 자동 집계 그대로', /"calls":0/.test(r.eval) && /자동 집계/.test(r.autoGoal), r.eval + ' ' + r.autoGoal);
+
+  // 오늘 점검: 중요 공지 고정 + 월 요약(본인 전월 대비 · 목표 달성률)
+  await p.evaluate(() => { closeModal(); cclear(); go('check'); }); await p.waitForTimeout(900);
+  const c = await p.evaluate(() => ({ pin: [...document.querySelectorAll('.pin .t')].map(e => e.textContent).join('|'), stats: [...document.querySelectorAll('#view .stats .stat')].map(e => e.textContent.replace(/\s+/g, ' ').slice(0, 60)) }));
+  ok('오늘 점검에 중요 공지 고정', /중요 고정 공지/.test(c.pin), c.pin);
+  ok('팀원: 본인 이번 달 누적·지난달 같은 기간', /팀원A 이번 달 누적/.test(c.stats[0] || '') && /지난달 같은 기간/.test(c.stats[0] || ''), c.stats[0]);
+  ok('팀원: 이번 달 매출 목표 달성률', /목표 달성률[\d.]+%/.test(c.stats[1] || ''), c.stats[1]);
+  await p.screenshot({ path: dir + '/s_check_member.png', fullPage: true });
+  // 공지 확인: 누르면 바로 닫힘(서버 응답 1.5초를 기다리지 않음), 확인한 중요 공지도 오늘 점검에 계속 보임
+  await p.evaluate(() => { window.__DELAY = 1500; noticePopup(); }); await p.waitForTimeout(3600);
+  const open = await p.evaluate(() => !document.getElementById('modal').hidden);
+  if (open) { await p.click('text=모두 확인했어요'); await p.waitForTimeout(150); }
+  ok('공지 확인을 누르면 바로 닫힘', open && await p.evaluate(() => document.getElementById('modal').hidden), '창 열림 ' + open);
+  await p.waitForTimeout(3800); await p.evaluate(() => { window.__DELAY = 5; });
+  ok('확인 저장됨 · 중요 공지는 계속 보임', await p.evaluate(() => B.badges.unread === 0 && /중요 고정 공지/.test(document.getElementById('view').textContent)));
+  await p.evaluate(() => go('plan')); await p.waitForTimeout(600); await p.screenshot({ path: dir + '/s_plan.png', fullPage: true });
+
+  const q = await b.newPage({ viewport: { width: 1280, height: 900 } }); q.on('pageerror', e => { bad++; log.push('PAGEERR(lead) ' + e.message); });
   await q.goto('file://' + dir + '/board_lead.html'); await q.waitForTimeout(900);
-  await q.evaluate(() => { closeModal(); go('admin'); }); await q.waitForTimeout(700); await q.screenshot({ path: dir + '/s_admin.png', fullPage: true });
-  await q.evaluate(() => { ST.calDay = B.today; go('calendar'); }); await q.waitForTimeout(600); await q.screenshot({ path: dir + '/s_cal.png', fullPage: true });
-  const m = await b.newPage({ viewport: { width: 390, height: 844 } }); m.on('pageerror', e => log.push('PAGEERR(mobile) ' + e.message));
+  await q.evaluate(() => { closeModal(); go('check'); }); await q.waitForTimeout(900);
+  const lc = await q.evaluate(() => [...document.querySelectorAll('#view .stats .stat')].map(e => e.textContent.replace(/\s+/g, ' ').slice(0, 70)));
+  ok('팀장: 팀 전체 이번 달 누적·지난달 같은 기간', /팀 전체 이번 달 누적/.test(lc[0] || '') && /지난달 같은 기간/.test(lc[0] || ''), lc[0]);
+  await q.screenshot({ path: dir + '/s_check_lead.png' });
+  await q.evaluate(() => { ST.checkWho = 'a@mymp.co.kr'; viewCheck(); }); await q.waitForTimeout(700);
+  ok('팀장: 팀원을 고르면 그 팀원 수치', /팀원A 이번 달 누적/.test(await q.evaluate(() => (document.querySelector('#view .stats .stat') || {}).textContent || '')));
+  await q.evaluate(() => { ST.checkWho = ''; go('admin'); }); await q.waitForTimeout(700);
+  ok('이용 현황 표에서 할일·가망건 칸 빠짐', await q.evaluate(() => !/할일 완료|가망건|밀린 연락/.test(document.getElementById('view').textContent)));
+  await q.screenshot({ path: dir + '/s_admin.png', fullPage: true });
+  const m = await b.newPage({ viewport: { width: 390, height: 844 } }); m.on('pageerror', e => { bad++; log.push('PAGEERR(mobile) ' + e.message); });
   await m.goto('file://' + dir + '/board_a.html'); await m.waitForTimeout(900);
-  for (const t of ['sales', 'task', 'plan']) { await m.evaluate(t => { closeModal(); go(t); }, t); await m.waitForTimeout(500);
-    const ov = await m.evaluate(() => document.documentElement.scrollWidth - window.innerWidth); if (ov > 0) log.push('모바일 ' + t + ' 가로 넘침 ' + ov); }
-  await m.screenshot({ path: dir + '/s_mobile_plan.png', fullPage: true });
-  console.log(log.join('\n')); await b.close();
+  for (const t of ['check', 'plan']) { await m.evaluate(t => { closeModal(); go(t); }, t); await m.waitForTimeout(700);
+    const ov = await m.evaluate(() => document.documentElement.scrollWidth - window.innerWidth); ok('휴대폰 ' + t + ' 가로 넘침 없음', ov <= 0, ov + 'px'); }
+  ok('휴대폰 아래 탭', await m.evaluate(() => [...document.querySelectorAll('#tabbar button')].map(b => b.textContent.replace(/\d+/g, '')).join('|')) === '점검|실적|액션플랜|공지|더보기');
+  await m.screenshot({ path: dir + '/s_check_mobile.png' });
+  console.log(log.join('\n')); console.log(bad ? '\n실패 ' + bad + '건' : '\n모두 통과'); await b.close(); process.exit(bad ? 1 : 0);
 })();

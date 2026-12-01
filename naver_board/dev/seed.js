@@ -28,7 +28,7 @@
   run(A,'eventSave',{type:'개인',title:'반차',start:addDays_(T,3),end:addDays_(T,3)});
   // 실적 데이터 (doPost 로 넣기)
   const media=['네이버','네이버GFA','쿠팡','지마켓'];
-  const advs=[]; for(let i=0;i<40;i++) advs.push({id:'C'+(1000+i),name:'광고주'+i,media:media[i%4],mgr:['팀원A','팀원C','팀장'][i%3],base:20000+Math.random()*300000,start:Math.floor(Math.random()*7),stop:Math.random()<0.15?Math.floor(Math.random()*3):99});
+  const advs=[]; for(let i=0;i<40;i++) advs.push({id:'C'+(1000+i),name:'광고주'+i,media:media[i%4],mgr:['팀원A','팀원C','팀장'][i%3],base:20000+Math.random()*300000,start:i<8?0:Math.floor(Math.random()*7),stop:i<8?99:Math.random()<0.15?Math.floor(Math.random()*3):99});
   const months=[]; const cm=monthOf_(T); for(let i=6;i>=0;i--) months.push(addMonths_(cm,-i));
   const mrows=[]; months.forEach((m,mi)=>advs.forEach(a=>{ if(mi<a.start) return; if(a.stop<99 && mi>6-a.stop) return; mrows.push({'월':m,'담당자':a.mgr,'매체':a.media,'광고주ID':a.id,'광고주명':a.name,'매출':Math.round(a.base*30*(0.8+Math.random()*0.4))}); }));
   const drows=[]; const dates=[]; for(let i=1;i<=62;i++){ const d=addDays_(T,-i); dates.push(d); advs.forEach(a=>{ const mi=months.indexOf(monthOf_(d)); if(mi<a.start) return; let v=a.base*(0.7+Math.random()*0.6); if(a.id==='C1003'&&i===1) v=0; if(a.id==='C1006'&&i===1) v*=0.3; drows.push({'날짜':d,'담당자':a.mgr,'매체':a.media,'광고주ID':a.id,'광고주명':a.name,'매출':Math.round(v)}); }); }
