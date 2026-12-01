@@ -13,10 +13,10 @@
 - 고친 뒤 아래 점검을 돌려 숫자를 비교하고 결과를 사용자에게 한 줄로 알린다. 탭별 시트 읽기 횟수가 늘면 안 된다.
   ```
   python3 naver_board/dev/build.py
-  node naver_board/dev/speed.js naver_board/dev/out   # 탭별 시트 읽기 횟수 (2026-11-28 기준: 첫 화면 9, 캘린더 6, 팀 현황 7, 광고 관리 2)
+  node naver_board/dev/speed.js naver_board/dev/out   # 탭별 시트 읽기 횟수 (2026-12-01 기준: 첫 화면 7, 캘린더 6, 팀 현황 7, 광고 관리 2)
   node naver_board/dev/shot.js naver_board/dev/out    # 화면 오류·가로 넘침
   node naver_board/dev/act.js naver_board/dev/out     # 실패 사유·소통완료·평가자료·권한·알리미
-  node naver_board/dev/sales_test.js naver_board/dev/out  # 영업노트·할일·오늘·이용 기록·권한
+  node naver_board/dev/sales_test.js naver_board/dev/out  # 할일·영업노트 제거 확인, 오늘 점검 월 요약·중요 공지, 공지 확인 즉시 닫힘
   node naver_board/dev/check_test.js naver_board/dev/out <latest.json>  # 오늘 점검(일일점검 화면·바로가기·팀원 필터)
   node naver_board/dev/ad_test.js naver_board/dev/out     # 광고 관리: 가짜 변경이력 → 보고문·메모·권한·바로가기·390px
   node naver_board/dev/cache_test.js naver_board/dev/out  # 빠른 화면: 다시 열기·탭 이동이 저장분으로 바로 뜨는지(요청 1.5초 가정)
@@ -65,6 +65,16 @@
 
 ### 5. 크레딧
 주간 사용량이 70%를 넘으면 사용자에게 알린다. 무거운 작업(대량 재수집, 전체 재빌드)은 시작 전에 한 줄로 알린다.
+
+## 변경(2026-12-01, 사용자 지시): 할일·영업노트 제거, 오늘 점검 보강
+- **할일·영업노트 탭을 뺐다**("불필요하고 리소스가 많이 든다"). `Code.gs`의 `OFF = { sales: true, task: true }`가 켜져 있으면 탭이 없고 할일 시트·영업노트_DB를 읽지 않는다
+  (첫 화면 시트 읽기 9 → 7). 시트 데이터와 코드는 남겨 두었다. 아래 '영업노트·마케터 할일' 항목들은 과거 기록이다. 다시 만들자고 제안하지 말 것.
+  알리미의 연락·할일 알림도 자동으로 0건이 된다(알리미 교체 불필요). 휴대폰 아래 탭 = 점검·실적·액션플랜·공지·더보기.
+- **오늘 점검 맨 위**: ① 중요 공지(팀장이 '중요'로 올린 공지, 확인 여부와 상관없이 최근 5개 고정) ② 월 요약 — 이번 달 누적 매출 vs 지난달 같은 기간,
+  이번 달 매출 목표 달성률(분류 '광고매출' 월 목표, 없으면 분기 목표의 이번 달 몫), 매체별 가장 큰 증감. 팀장 = 팀 전체(팀원을 고르면 그 팀원), 팀원 = 본인.
+  새 서버 요청 없이 이미 받아 두는 `perf`·`goalList`·`noticeList`를 같은 열쇠로 다시 쓴다(시트 읽기 증가 없음).
+- **공지 확인 창**: '모두 확인했어요'를 누르면 서버 응답을 기다리지 않고 바로 닫는다(`ackAll`). 저장 실패 시에만 알림.
+- 점검: `sales_test.js`는 위 내용 점검으로 다시 썼다. `seed.js` 앞 8개 계정은 항상 매출이 있게 고정(월초에 흔들리던 것 수정).
 
 ## 완료(2026-11-28): 광고 관리 탭 — 내 담당 네이버 검색광고 점검 + 메모 + 보고문(당일 카톡·주간·월간)
 - 시험 운영: 팀장만(`TABS`의 `pilot: true` + `adAllowed_`). 팀원에게 열 때는 이 둘만 지운다(계정은 항상 본인 담당만).

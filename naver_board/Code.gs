@@ -73,14 +73,16 @@ const TABS = [
   { id: 'check', name: '오늘 점검' },
   { id: 'ad', name: '광고 관리', pilot: true },
   { id: 'plan', name: '개인별 액션플랜' },
-  { id: 'sales', name: '영업노트' },
-  { id: 'task', name: '할일' },
   { id: 'notice', name: '공지사항' },
   { id: 'solution', name: '솔루션' },
   { id: 'guide', name: '매체별 가이드' },
   { id: 'calendar', name: '캘린더' },
   { id: 'admin', name: '팀 현황', lead: true },
 ];
+
+/** 뺀 기능(사용자 지시 2026-12-01: 할일·영업노트는 쓰지 않고 자원만 든다). true 면 탭이 없고, 관련 시트·영업노트_DB 를 읽지 않습니다.
+ *  되살리려면 false 로 바꾸고 TABS 에 { id: 'sales', name: '영업노트' }, { id: 'task', name: '할일' } 을 다시 넣습니다. */
+const OFF = { sales: true, task: true };
 
 /* ───────────────────────── 웹 앱 진입점 ───────────────────────── */
 
@@ -985,7 +987,7 @@ const ACTIONS = {
       member: { name: member.name, email: member.email, manager: member.manager },
       month: month, generatedAt: now_(), goals: goalRows, checks: monthChecks, sales: sales,
       salesNote: salesSummary_(email, from, asOf), calls: calls,
-      tasks: taskRate_(rows_('할일'), rows_('할일완료'), email, from, asOf),
+      tasks: OFF.task ? taskRate_([], [], email, from, asOf) : taskRate_(rows_('할일'), rows_('할일완료'), email, from, asOf),
       usage: usageSummary_(usageRows_(from, asOf)[email]), noticeDelay: noticeDelay_(email, member.name, month),
       workdays: workdays_(from, asOf),
     };
@@ -1503,6 +1505,7 @@ function noteDbId_() {
 
 /** 영업노트_DB 의 가망건·연락이력. 2분 동안 기억해서 매번 다른 시트를 열지 않습니다. */
 function noteDb_() {
+  if (OFF.sales) return { leads: [], logs: [], error: '' };
   if (MEMO_.__note) return MEMO_.__note;
   const cache = CacheService.getScriptCache();
   let txt = null;
@@ -1616,8 +1619,8 @@ function todayBundle_(m) {
   const calls = noteLeads_([m.email]).filter(function (l) { return l.due; }).map(function (l) {
     return { id: l.id, company: l.company, at: l.next, memo: short_(l.memo, 60), phone: l.phone, grade: l.grade, overdue: l.overdue };
   }).sort(function (a, b) { return a.at < b.at ? -1 : 1; });
-  const done = rows_('할일완료');
-  const tasks = rows_('할일').filter(function (t) { return low_(t['이메일']) === m.email; })
+  const done = OFF.task ? [] : rows_('할일완료');
+  const tasks = OFF.task ? [] : rows_('할일').filter(function (t) { return low_(t['이메일']) === m.email; })
     .map(function (t) { return taskView_(t, done, day); })
     .filter(function (t) { return t.today && !t.done && !t.archived; });
   return { calls: calls, tasks: tasks, goals: todo_(m) };
@@ -1845,7 +1848,7 @@ const SALES_ACTIONS = {
     const month = /^\d{4}-\d{2}$/.test(p.month || '') ? p.month : monthOf_(today_());
     const from = month + '-01', to = monthEnd_(month) < today_() ? monthEnd_(month) : today_();
     const use = usageRows_(from, to);
-    const tasks = rows_('할일'), done = rows_('할일완료');
+    const tasks = OFF.task ? [] : rows_('할일'), done = OFF.task ? [] : rows_('할일완료');
     const workdays = workdays_(from, to);
     return {
       month: month, workdays: workdays,
