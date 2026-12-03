@@ -53,32 +53,23 @@ async def main():
     async with async_playwright() as p:
         browser = await p.chromium.launch(executable_path=CHROMIUM if Path(CHROMIUM).exists() else None)
         ctx = await login(browser)
-        first = True
-        for back in (1, 3, 6, 12):
+        adnos = {str(a.get("adAccountNo")) for a in dorm if a.get("adAccountNo")}
+        got, got_full = set(), set()
+        for back in range(1, 37):
             m = add_months(month_start(today), -back).strftime("%Y-%m")
-            for om in ("&main=1&omitt=1", "&main=1&omitt=0", "&main=1", ""):
-                try:
-                    hdr, rows, ctl, btn = await table(ctx, f"&fr_month={m}{om}")
-                except Exception as e:  # noqa: BLE001
-                    print(f"[{m} {om}] 실패 {str(e)[:80]}")
-                    continue
-                if first:
-                    print("칸:", hdr)
-                    print("조회 조건:", ctl[:30])
-                    print("버튼:", btn)
-                    first = False
-                media = {}
-                for r in rows:
-                    media[r.get("매체", "?")] = media.get(r.get("매체", "?"), 0) + 1
-                nv = [r for r in rows if "네이버" in r.get("매체", "") or "naver" in r.get("매체", "").lower()]
-                ids = {str(r.get("광고주ID", "")).lower() for r in rows}
-                hit_login = len(logins & ids)
-                hit_cid = len(cids & ids)
-                hit_name = len(names & {norm(r.get("광고주명")) for r in rows})
-                filled = {k: sum(1 for r in rows if (r.get(k) or "").strip() not in ("", "010")) for k in ("업체담당자", "일반전화", "휴대전화", "이메일", "홈페이지")}
-                zero = sum(1 for r in rows if not int(re.sub(r"[^\d]", "", r.get("월 매출", "")) or 0))
-                print(f"[{m} {om or '(조건 없음)'}] 줄 {len(rows)} (매출0 {zero}) 매체 {media} | 휴면과 일치: 로그인ID {hit_login}, CustomerID {hit_cid}, 이름 {hit_name} | 채워진 칸 {filled}"
-                      + (f" | 네이버 광고주ID 모양 {[shape(r.get('광고주ID')) for r in nv[:3]]}" if nv and back == 1 and om.endswith("omitt=0") else ""))
+            try:
+                hdr, rows, ctl, btn = await table(ctx, f"&fr_month={m}")
+            except Exception as e:  # noqa: BLE001
+                print(f"[{m}] 실패 {str(e)[:80]}")
+                continue
+            for r in rows:
+                i = str(r.get("광고주ID", "")).strip()
+                if i in adnos and "네이버" in r.get("매체", ""):
+                    got.add(i)
+                    if any((r.get(k) or "").strip() not in ("", "010") for k in ("일반전화", "휴대전화")):
+                        got_full.add(i)
+            if back in (1, 2, 3, 6, 9, 12, 18, 24, 30, 36):
+                print(f"[{back}개월 전까지] 줄 {len(rows)} | 휴면 {len(adnos)}곳 중 광고계정번호 일치 누적 {len(got)}곳 (전화번호 있음 {len(got_full)}곳)")
         await browser.close()
 
 
