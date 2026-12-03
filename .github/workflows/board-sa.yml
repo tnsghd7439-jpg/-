@@ -50,3 +50,50 @@ jobs:
           NAVER_GCHAT_WEBHOOK: ${{ secrets.NAVER_GCHAT_WEBHOOK }}
           BOARD_LINK: ${{ vars.BOARD_LINK }}
         run: python naver_dash/collect.py --notify-only > /dev/null
+
+  # 변경 효과 추적: '변경이력 자동 읽기'를 체크한 계정의 조정이 그 뒤 성과를 어떻게 바꿨는지 판정해 원보드 광고 관리로 보냅니다.
+  # 팀원이 만든 '네이버 SA 변경 효과 추적판'(naver_board/tracker)을 그대로 돌립니다. 하루 한 번(아침 수집 때만), 조회만 합니다.
+  # 전날까지 쌓은 성과·계정 구조는 암호화해서 캐시에 둡니다(공개 저장소라 그대로 두지 않음). 캐시가 없어지면 처음부터 다시 쌓습니다.
+  track:
+    if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.notify) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      NAVER_API_KEY: ${{ secrets.NAVER_API_KEY }}
+      NAVER_SECRET_KEY: ${{ secrets.NAVER_SECRET_KEY }}
+      NAVER_CUSTOMER_ID: ${{ secrets.NAVER_CUSTOMER_ID }}
+      BOARD_URL: ${{ secrets.BOARD_URL }}
+      BOARD_TOKEN: ${{ secrets.BOARD_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: 쌓아 둔 데이터 받기
+        uses: actions/cache/restore@v4
+        with:
+          path: tracker-state.enc
+          key: tracker-state-${{ github.run_id }}
+          restore-keys: tracker-state-
+      - name: 풀기
+        run: |
+          if [ -s tracker-state.enc ]; then
+            openssl enc -d -aes-256-cbc -pbkdf2 -pass env:BOARD_TOKEN -in tracker-state.enc | tar xz -C naver_board/tracker || echo "쌓아 둔 데이터를 풀지 못해 처음부터 다시 쌓습니다"
+          else
+            echo "쌓아 둔 데이터 없음(처음 실행)"
+          fi
+      - name: 변경 효과 수집·판정 후 원보드로 보내기
+        run: python naver_board/tracker/board_run.py
+      - name: 묶기
+        if: always()
+        run: |
+          rm -f tracker-state.enc
+          if [ -d naver_board/tracker/data ]; then
+            tar cz -C naver_board/tracker data | openssl enc -aes-256-cbc -pbkdf2 -pass env:BOARD_TOKEN -out tracker-state.enc
+          fi
+      - name: 쌓은 데이터 보관
+        if: always() && hashFiles('tracker-state.enc') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: tracker-state.enc
+          key: tracker-state-${{ github.run_id }}

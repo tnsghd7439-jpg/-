@@ -4,3 +4,7 @@ output/
 .env
 __pycache__/
 naver_dash/team.json
+
+# 변경 효과 추적(naver_board/tracker): 수집 데이터·스냅샷은 커밋하지 않음
+naver_board/tracker/data/
+naver_board/tracker/output/

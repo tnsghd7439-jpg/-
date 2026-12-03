@@ -309,6 +309,7 @@
   .ad-look li{position:relative;padding:2px 0 2px 14px;overflow-wrap:anywhere}
   .ad-look li::before{content:'';position:absolute;left:1px;top:11px;width:6px;height:6px;border-radius:50%;background:var(--ink3)}
   .ad-look li.bad{color:var(--bad);font-weight:600} .ad-look li.bad::before{background:var(--bad)} .ad-look li.warn::before{background:var(--warn)}
+  .ad-trk{margin-top:8px;padding-top:8px;border-top:1px dashed var(--line)} .trk{font-size:var(--fs-sm);padding:2px 0;overflow-wrap:anywhere}
   .ad-memo{font-size:var(--fs-sm);margin-top:6px;padding-top:6px;border-top:1px dashed var(--line);overflow-wrap:anywhere}
   .ad-memo+.ad-memo{border-top:none;margin-top:0;padding-top:2px}
   .ad-write{display:flex;gap:6px;margin-top:10px}
@@ -351,7 +352,7 @@ var HOUR = 60 * 60 * 1000;
 /* 빠른 화면: 읽기 요청은 마지막 결과를 먼저 보여주고(이 PC에 저장), 뒤에서 새로 받아 바뀌었으면 다시 그림.
    30초 안에 다시 열면 서버에 묻지 않음. 저장·삭제·체크 같은 쓰기 뒤에는 모두 지우고 새로 받음.
    1 = 이 PC에도 저장(다음에 열 때 바로 보임), 2 = 창을 닫으면 사라짐(연락처가 있는 영업노트) */
-var READS = { bootstrap: 1, perf: 1, checkView: 1, goalList: 1, failureList: 1, taskList: 1, noticeList: 1, mediaNoticeList: 1, calendar: 1, teamStats: 1, usageStats: 1, solutions: 1, guideList: 1, adList: 1, leadList: 2, today: 2 };
+var READS = { bootstrap: 1, perf: 1, checkView: 1, goalList: 1, failureList: 1, taskList: 1, noticeList: 1, mediaNoticeList: 1, calendar: 1, teamStats: 1, usageStats: 1, solutions: 1, guideList: 1, adList: 1, adTrackView: 2, leadList: 2, today: 2 };
 var CACHE = {}, FRESH_MS = 30000, CV = 'oc1:';
 function ckey(a, p) { return a + '|' + JSON.stringify(p || {}); }
 function cget(k) {
@@ -1677,13 +1678,60 @@ function adCard(a, i) {
     + '<div class="row" style="flex-wrap:nowrap"><button class="btn pri sm" onclick="adReport(' + i + ')">보고문 만들기</button>'
     + '<details class="kebab"><summary class="btn sm more" aria-label="더보기">···</summary><div class="menu">'
     + '<button onclick="adMemoAll(' + i + ')">메모 모두 보기' + (ms.length ? ' (' + ms.length + ')' : '') + '</button>'
+    + (adTrackRows(a).length ? '<button onclick="adTrackOpen(' + i + ')">변경 효과 화면</button>' : '')
     + (adUrl(a) ? '<button onclick="window.open(\'' + esc(adUrl(a)) + '\',\'_blank\',\'noopener\')">광고센터 열기</button>' : '') + '</div></details></div></div>'
     + '<div class="ad-nums">' + nums.map(function (x) { return '<span>' + x + '</span>'; }).join('') + '</div>'
     + '<ul class="ad-look">' + adLooks(a).map(function (o) { return '<li class="' + o.lv + '">' + o.html + '</li>'; }).join('') + '</ul>'
+    + adTrackBlock(a, i)
     + ms.slice(0, 2).map(function (m) { return '<div class="ad-memo"><span class="muted">' + esc(md(m.date)) + ' ' + esc(m.kind) + '</span> ' + esc(m.text) + '</div>'; }).join('')
     + '<div class="ad-write"><select id="am_k' + i + '" aria-label="메모 분류">' + opts(kinds, kinds[0]) + '</select>'
     + '<input type="text" id="am_t' + i + '" maxlength="500" placeholder="한 줄 메모 · 왜 바꿨는지, 통화 내용, 다음 계획" onkeydown="if(event.key===\'Enter\')adMemoSave(' + i + ')">'
     + '<button class="btn sm" onclick="adMemoSave(' + i + ')">저장</button></div></div>';
+}
+/* ── 변경 효과(조정한 뒤 성과가 어떻게 바뀌었나): 팀원이 만든 '변경 효과 추적판'의 판정을 그대로 보여 줌 ── */
+var TRK_TAG = { '성장': '', '하락': ' bad', '보합': ' gray', '관찰중': ' blue', '신규': ' blue', '데이터없음': ' gray' };
+function adTrackRows(a) { return (AD.track && AD.track.rows && AD.track.rows[a.customerId]) || []; }
+function trkWhere(t) { return rpShort(String(t.campaign || '').replace(/^[^\p{L}\p{N}_\[(]+/u, '')) + (t.adgroup ? ' › ' + t.adgroup : ''); }   // 캠페인 이름 앞의 꾸밈 기호는 뺌
+function trkPct(v) { return v == null ? '' : v >= 999 ? '새로 발생' : (v >= 0 ? '+' : '−') + Math.abs(Math.round(v)) + '%'; }
+function trkNumbers(t) {
+  if (!t.pre || !t.post || !t.metric) return '';
+  var m = t.metric === 'conv_amt' ? '전환매출' : '클릭';
+  return m + ' ' + trkPct(t.pct[t.metric]) + (t.pre.roas || t.post.roas ? ' · 효율 ' + pct(t.pre.roas) + ' → ' + pct(t.post.roas) : '');
+}
+function adTrackBlock(a, i) {
+  var rows = adTrackRows(a);
+  if (!rows.length) return '';
+  return '<div class="ad-trk"><div class="small muted" style="margin-bottom:2px">최근 조정 결과 · 조정 전 7일과 후 7일의 하루 평균 비교</div>' + rows.slice(0, 3).map(function (t) {
+    return '<div class="trk"><span class="tag' + TRK_TAG[t.verdict] + '">' + esc(t.verdict) + '</span> <span class="muted">' + esc(md(t.date)) + '</span> <b>' + esc(trkWhere(t)) + '</b> '
+      + esc((t.cats || []).join('·')) + (trkNumbers(t) ? ' <span class="small">' + esc(trkNumbers(t)) + '</span>' : '') + '</div>';
+  }).join('') + (rows.length > 3 ? '<button class="linkbtn small" onclick="adTrackOpen(' + i + ')">조정 ' + rows.length + '건 모두 보기</button>' : '') + '</div>';
+}
+/** 그 프로그램의 원래 화면을 창으로(내 계정만). 계정을 골라 연 경우 그 계정이 먼저 보이게 */
+function adTrackOpen(i) {
+  call('adTrackView').then(function (d) {
+    if (d.empty) return toast('변경 효과 결과가 아직 없어요. 매일 아침 수집 뒤에 나옵니다.', true);
+    var a = AD.list[i], data = d.data;
+    if (a) data.accounts = data.accounts.slice().sort(function (x, y) { return (String(y.customer_id) === String(a.customerId)) - (String(x.customer_id) === String(a.customerId)); });
+    openModal('<h3>변경 효과 · 조정한 뒤 성과가 어떻게 바뀌었나</h3><p class="muted small" style="margin:4px 0 8px">' + esc(d.data.base_date || '') + ' 성과까지 · 바꾼 날을 빼고 전 ' + d.data.window + '일과 후 ' + d.data.window + '일 하루 평균 비교 · ±' + d.data.threshold + '% 이상이면 성장·하락</p>'
+      + '<iframe id="trkFrame" title="변경 효과" style="width:100%;height:72vh;border:1px solid var(--line);border-radius:var(--r)"></iframe>', true);
+    $('trkFrame').srcdoc = d.template.replace('/*__DATA__*/null', JSON.stringify(data).replace(/</g, '\\u003c'));
+  }).catch(fail);
+}
+/** 보고문용 한 줄: 기간 안의 조정 가운데 결과가 나온 것 */
+function rpTrackLines(a, o, from, to) {
+  var rows = (o.track || []).filter(function (t) { return t.date >= from && t.date <= to; });
+  var done = rows.filter(function (t) { return (t.verdict === '성장' || t.verdict === '하락' || t.verdict === '보합') && t.metric && t.pre && t.post; });
+  var lines = done.slice(0, 5).map(function (t) {
+    var m = t.metric === 'conv_amt' ? '전환매출' : '클릭', p = t.pct[t.metric];
+    var move = t.verdict === '성장' ? (p >= 999 ? '새로 발생했습니다' : '약 ' + Math.abs(Math.round(p)) + '% 늘었습니다') : t.verdict === '하락' ? '약 ' + Math.abs(Math.round(p)) + '% 줄었습니다' : '비슷한 수준으로 유지되고 있습니다';
+    var s = '- ' + md(t.date) + ' ' + trkWhere(t) + ' ' + (t.cats || []).join('·') + ' 조정 후 ' + t.nPost + '일간 하루 평균 ' + m + '이 ' + move;
+    if (t.pre.roas || t.post.roas) s = s.replace(/습니다$/, '습니다(효율 ' + pct(t.pre.roas) + ' → ' + pct(t.post.roas) + ')');
+    if (/단정하기 어렵습니다/.test(t.note || '')) s += '. 다만 계정 전체도 같이 움직여 조정 효과로 단정하기는 어렵습니다';
+    return s + '.';
+  });
+  var watching = rows.filter(function (t) { return t.verdict === '관찰중'; }).length;
+  if (watching) lines.push('- 최근 조정 ' + watching + '건은 데이터 좀더 지켜보고 말씀드리겠습니다.');
+  return lines;
 }
 function adMemoSave(i) {
   var a = AD.list[i], t = val('am_t' + i).trim();
@@ -1975,6 +2023,8 @@ function adReportText(a, o) {
     // (아침 수집의 '마지막 수정일'은 키워드·소재 수정과 오늘 수정을 모르므로 근거로 쓰지 않는다)
     else if (o.auto) L.push('- 최근 7일은 별도 조정 없이 현재 입찰가로 유지하였습니다.');
     else L.push('- (이번주 조정 내용을 적어주세요' + (a.lastEdit ? ' · 마지막 수정 ' + md(a.lastEdit.slice(0, 10)) + (a.lastEditWhat ? ' ' + a.lastEditWhat.label : '') : '') + ')');
+    var wt = rpTrackLines(a, o, addDays(from, -7), o.today);
+    if (wt.length) { L.push('', mail ? '· 조정 결과' : '조정 결과'); L = L.concat(wt); }
     var wp = plan(from, o.today);
     L.push('', head(3, '다음주 계획'));
     L = L.concat(wp.length ? wp.map(function (t) { return '- ' + t; }) : ['- (다음주 계획을 적어주세요)']);
@@ -2003,6 +2053,8 @@ function adReportText(a, o) {
   var madj = rpAdjust(a, o, mfrom, last ? mto : o.today); groups = madj.groups;
   L.push('', head(2, '주요 조정'));
   L = L.concat(madj.lines.length ? madj.lines : ['- (주요 조정 내용을 적어주세요)']);
+  var mt = rpTrackLines(a, o, mfrom, last ? mto : o.today);
+  if (mt.length) { L.push('', mail ? '· 조정 결과' : '조정 결과'); L = L.concat(mt); }
   L.push('', head(3, '제안드릴 내용'));
   var hit = (a.budgetHits || [])[0];
   if (!last && hit) L.push('- ' + rpShort(hit.name) + ' 캠페인은 일예산이 일찍 소진되는 날이 있어 예산 증액해도 될지 판단해서 말씀주시면 반영하겠습니다.');
@@ -2034,7 +2086,7 @@ function adReport(i) {
 }
 function adReportMake() {
   var a = AD.list[RP.i];
-  return adReportText(a, { auto: RP.auto, type: RP.type, fmt: RP.fmt, month: RP.month, seed: RP.seed, target: RP.target, changes: RP.changes, reasons: RP.reasons,
+  return adReportText(a, { track: adTrackRows(a), auto: RP.auto, type: RP.type, fmt: RP.fmt, month: RP.month, seed: RP.seed, target: RP.target, changes: RP.changes, reasons: RP.reasons,
     memos: adMemos(a.customerId), today: B.today, base: AD.baseDate || B.today, now: new Date(), me: B.me.name });
 }
 function adReportDraw() {
