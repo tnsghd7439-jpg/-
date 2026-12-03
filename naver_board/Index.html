@@ -1567,12 +1567,36 @@ function ahiBlock(a) {
 }
 
 /* ───────── 팀 현황 (팀장) ───────── */
+/* 팀장: 휴면 계정 + 연락처 엑셀. 연락처가 있어 화면에 그리지 않고 파일로만 받음(이 PC 저장분에도 남기지 않음) */
+function dormantDownload(b) {
+  if (!window.XLSX) return fail(new Error('엑셀 도구를 불러오지 못했어요. 새로고침 후 다시 시도하세요.'));
+  b.disabled = true;
+  call('dormantExport').then(function (d) {
+    b.disabled = false;
+    if (!d.rows.length) return toast('휴면 계정이 없어요');
+    var rows = d.rows.slice().sort(function (x, y) { return x.owner < y.owner ? -1 : x.owner > y.owner ? 1 : (y.lastMonth > x.lastMonth ? 1 : y.lastMonth < x.lastMonth ? -1 : y.bizmoney - x.bizmoney); });
+    var line = function (r) { return { '담당자': r.owner, '계정명': r.name, '광고주명(인트라넷)': r.advertiser, '마지막 매출 월': r.lastMonth, '그 달 매출': r.lastSales || '', '업체담당자': r.contact, '일반전화': r.tel, '휴대전화': r.mobile, '이메일': r.email, '홈페이지': r.site, '비즈머니 잔액': r.bizmoney, '마지막 충전일': r.lastCharge, 'CustomerID': r.customerId, '광고센터': r.link }; };
+    var owners = {}; rows.forEach(function (r) { (owners[r.owner] = owners[r.owner] || []).push(r); });
+    var has = function (r) { return r.tel || r.mobile; };
+    var sum = [['네이버 검색광고 휴면 계정 (기준일 ' + d.baseDate + ')'], ['휴면 기준: 어제·최근 7일·이번 달·지난달 광고비가 모두 0원'],
+      ['연락처: 인트라넷 광고주 정보(최근 ' + d.months + '개월 안에 매출이 있던 달 기준' + (d.contactsAt ? ', ' + d.contactsAt + ' 수집' : ', 아직 수집 전') + ')'], [],
+      ['담당자', '휴면 계정', '전화번호 있음', '비즈머니 남음']]
+      .concat(Object.keys(owners).map(function (o) { return [o, owners[o].length, owners[o].filter(has).length, owners[o].filter(function (r) { return r.bizmoney > 0; }).length]; }))
+      .concat([['합계', rows.length, rows.filter(has).length, rows.filter(function (r) { return r.bizmoney > 0; }).length], [], ['전체 계정', d.total]]);
+    var wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(sum), '요약');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows.map(line)), '전체');
+    Object.keys(owners).forEach(function (o) { XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(owners[o].map(line)), o.replace(/[\\/?*\[\]:]/g, ' ').slice(0, 28)); });
+    XLSX.writeFile(wb, '휴면계정_' + d.baseDate + '.xlsx');
+    toast('휴면 ' + rows.length + '곳 (전화번호 ' + rows.filter(has).length + '곳) 내려받았어요');
+  }).catch(function (e) { b.disabled = false; fail(e); });
+}
 function viewAdmin() {
   var month = ST.adminMonth || B.today.slice(0, 7);
   Promise.all([call('teamStats', { month: month }), call('usageStats', { month: month })]).then(function (r) {
     var d = r[0], u = r[1];
     var h = '<div class="head"><div><h2>팀 현황</h2><p>팀장만 보는 화면입니다. 달성과 실패가 어디에 몰리는지 보고 팀원별로 관리 방식을 정하세요.</p></div>'
-      + '<div class="row"><input type="month" style="width:auto" value="' + month + '" onchange="ST.adminMonth=this.value;viewAdmin()"></div></div>'
+      + '<div class="row"><button class="btn sm" onclick="dormantDownload(this)">휴면 계정 엑셀</button><input type="month" style="width:auto" value="' + month + '" onchange="ST.adminMonth=this.value;viewAdmin()"></div></div>'
       + (function () {
         var talk = d.members.reduce(function (t, m) { return t + (m.talkPending || 0); }, 0), pend = d.members.reduce(function (t, m) { return t + (m.pending || 0); }, 0);
         var low = d.members.filter(function (m) { return m.rate !== null && m.rate < 60; });

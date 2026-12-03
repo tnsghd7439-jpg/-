@@ -157,6 +157,8 @@ function doPost(e) {
         out.sa = { accounts: ((body.sa.data || {}).accounts || []).length };
       }
       if (body.intraChecks && viaToken) { blobWrite_('intra', JSON.stringify(body.intraChecks)); out.intra = true; }
+      // 휴면 계정 재컨택용 연락처: 시트에 두지 않고 팀장 드라이브의 비공개 파일로만 보관
+      if (body.contacts && viaToken) { blobWrite_('contacts', JSON.stringify(body.contacts)); out.contacts = Object.keys(body.contacts.rows || {}).length; }
       if (body.newbiz && viaToken) {
         const kinds = list_(s['목표_신규구분'] || '신규');
         const nb = (body.newbiz.rows || []).filter(function (r) { return r['상태'] === '완료' && kinds.indexOf(r['구분']) >= 0; })
@@ -964,6 +966,24 @@ const ACTIONS = {
   },
 
   /** 월별 평가자료 (엑셀로 내려받기 위한 데이터). 팀원은 본인 것만 */
+  /** 팀장: 네이버 검색광고 휴면 계정(어제·7일·이번 달·지난달 광고비 0원) + 인트라넷 연락처. 화면에서 엑셀로 내려받음 */
+  dormantExport: function (me) {
+    needLead_(me);
+    let sa = {}, ct = {};
+    try { sa = JSON.parse(blobRead_('sa') || '{}'); } catch (e) { sa = {}; }
+    try { ct = JSON.parse(blobRead_('contacts') || '{}'); } catch (e) { ct = {}; }
+    const rows = (sa.accounts || []).filter(function (a) { return !(a.yesterday || a.avg7 || a.monthAvg || a.lastMonthAvg); }).map(function (a) {
+      const c = (ct.rows || {})[String(a.adAccountNo)] || {};
+      return {
+        owner: (a.owners || []).join(', ') || '(담당 없음)', name: a.name || '', advertiser: c['광고주명'] || '', customerId: a.customerId || '',
+        lastMonth: c['마지막매출월'] || '', lastSales: c['월매출'] || 0, contact: c['업체담당자'] || '', tel: c['일반전화'] || '', mobile: c['휴대전화'] || '',
+        email: c['이메일'] || '', site: c['홈페이지'] || '', bizmoney: a.bizmoney || 0, lastCharge: a.lastCharge || '',
+        link: a.adAccountNo ? 'https://ads.naver.com/manage/ad-accounts/' + a.adAccountNo + '/dashboard' + (a.accessManagerAccountNo ? '?accessManagerAccountNo=' + a.accessManagerAccountNo : '') : '',
+      };
+    });
+    return { baseDate: sa.baseDate || '', total: (sa.accounts || []).length, contactsAt: ct.at || '', months: ct.months || 0, rows: rows };
+  },
+
   evaluation: function (me, p) {
     const email = isLead_(me) && p.email ? low_(p.email) : me.email;
     const month = /^\d{4}-\d{2}$/.test(p.month || '') ? p.month : monthOf_(today_());
