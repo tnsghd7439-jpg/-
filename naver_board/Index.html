@@ -250,8 +250,7 @@
   .irow>summary,.irow.none{list-style:none;display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:var(--r);margin:0;color:var(--ink);font-size:var(--fs-sm);cursor:pointer}
   .irow>summary::-webkit-details-marker{display:none}
   .irow.warn>summary{background:var(--warn-bg)} .irow.info>summary{background:var(--line2)} .irow.none{cursor:default}
-  .irow .cnt{margin-left:auto;font-weight:800;white-space:nowrap;flex:none}
-  .irow>summary>b,.irow.none>b{white-space:nowrap;flex:none}
+  .irow .cnt{margin-left:auto;font-weight:800}
   .irow.warn .cnt{color:var(--warn)}
   details.kebab{position:relative}
   details.kebab>summary{list-style:none;margin:0;color:var(--ink2)} details.kebab>summary::-webkit-details-marker{display:none}
@@ -299,6 +298,32 @@
     .tbl.cardable td[data-label]:not(:first-child)::before{content:attr(data-label) ' ';color:var(--ink3);font-size:var(--fs-xs);margin-right:6px}
     .tbl.cardable td:empty{display:none}
   }
+  /* 광고 관리 */
+  .ad-top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+  .ad-name{font-size:16px;font-weight:800;min-width:0;overflow-wrap:anywhere}
+  .ad-name a,.ad-look a{color:inherit;text-decoration:underline;text-underline-offset:3px}
+  .ad-nums{display:flex;flex-wrap:wrap;gap:2px 14px;font-size:var(--fs-sm);color:var(--ink2);margin-top:6px}
+  .ad-nums b{color:var(--ink)}
+  .ad-watch{display:inline-flex;align-items:center;gap:5px;cursor:pointer;color:var(--g600);font-weight:600} .ad-watch input{width:16px;height:16px;accent-color:var(--g600)}
+  .ad-look{list-style:none;margin-top:8px}
+  .ad-look li{position:relative;padding:2px 0 2px 14px;overflow-wrap:anywhere}
+  .ad-look li::before{content:'';position:absolute;left:1px;top:11px;width:6px;height:6px;border-radius:50%;background:var(--ink3)}
+  .ad-look li.bad{color:var(--bad);font-weight:600} .ad-look li.bad::before{background:var(--bad)} .ad-look li.warn::before{background:var(--warn)}
+  .ad-memo{font-size:var(--fs-sm);margin-top:6px;padding-top:6px;border-top:1px dashed var(--line);overflow-wrap:anywhere}
+  .ad-memo+.ad-memo{border-top:none;margin-top:0;padding-top:2px}
+  .ad-write{display:flex;gap:6px;margin-top:10px}
+  .ad-write select{width:auto;flex:0 0 auto} .ad-write input{flex:1;min-width:0}
+  .rp-opt{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;position:relative}
+  .rp-opt label.btn{display:inline-flex;align-items:center;cursor:pointer}
+  .rp-target{margin-left:auto;white-space:nowrap} .rp-target input{width:84px;min-height:32px;padding:4px 8px}
+  .rp-ask{margin-top:10px;border:1px solid var(--warn-line);background:var(--warn-bg);border-radius:var(--r);padding:10px 12px}
+  .rp-ask input{flex:1;min-width:0}
+  /* 오늘 점검: 항상 떠 있는 중요 공지 */
+  .pinbox{display:grid;gap:8px;margin-bottom:14px}
+  .pin{border:1px solid var(--bad-line);background:var(--bad-bg);border-radius:var(--r);padding:10px 16px}
+  .pin .ct{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap} .pin .t{font-weight:800} .pin .meta{color:var(--ink3);font-size:var(--fs-xs);margin-left:auto}
+  .pin .body{margin-top:4px;white-space:pre-wrap;overflow-wrap:anywhere}
+  .stat .v.up{color:var(--ok)}
   @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -326,7 +351,7 @@ var HOUR = 60 * 60 * 1000;
 /* 빠른 화면: 읽기 요청은 마지막 결과를 먼저 보여주고(이 PC에 저장), 뒤에서 새로 받아 바뀌었으면 다시 그림.
    30초 안에 다시 열면 서버에 묻지 않음. 저장·삭제·체크 같은 쓰기 뒤에는 모두 지우고 새로 받음.
    1 = 이 PC에도 저장(다음에 열 때 바로 보임), 2 = 창을 닫으면 사라짐(연락처가 있는 영업노트) */
-var READS = { bootstrap: 1, perf: 1, checkView: 1, goalList: 1, failureList: 1, taskList: 1, noticeList: 1, mediaNoticeList: 1, calendar: 1, teamStats: 1, usageStats: 1, solutions: 1, guideList: 1, leadList: 2, today: 2, gfaActions: 1 };
+var READS = { bootstrap: 1, perf: 1, checkView: 1, goalList: 1, failureList: 1, taskList: 1, noticeList: 1, mediaNoticeList: 1, calendar: 1, teamStats: 1, usageStats: 1, solutions: 1, guideList: 1, adList: 1, leadList: 2, today: 2 };
 var CACHE = {}, FRESH_MS = 30000, CV = 'oc1:';
 function ckey(a, p) { return a + '|' + JSON.stringify(p || {}); }
 function cget(k) {
@@ -350,7 +375,7 @@ function freshArrived(a) {
     var ae = document.activeElement;
     if (!CUR || CUR === 'more' || ($('modal') && !$('modal').hidden) || (ae && /INPUT|SELECT|TEXTAREA/.test(ae.tagName) && $('view').contains(ae))) return;
     var y = window.scrollY;
-    ({ perf: viewPerf, check: viewCheck, plan: viewPlan, sales: viewSales, task: viewTask, notice: viewNotice, solution: viewSolution, guide: viewGuide, calendar: viewCalendar, admin: viewAdmin }[CUR] || function () {})();
+    ({ perf: viewPerf, check: viewCheck, ad: viewAd, plan: viewPlan, sales: viewSales, task: viewTask, notice: viewNotice, solution: viewSolution, guide: viewGuide, calendar: viewCalendar, admin: viewAdmin }[CUR] || function () {})();
     setTimeout(function () { try { window.scrollTo(0, y); } catch (e) {} }, 60);
   }, 150);
 }
@@ -414,7 +439,7 @@ function start() {
   var bk = ckey('bootstrap'), cached = cget(bk), shown = false;
   if (cached) { show(cached.d, false); shown = true; }
   net('bootstrap', {}).then(function (d) {
-    if (cached && cached.d.me && cached.d.me.email !== d.me.email) { cclear(); shown = false; }  // 다른 사람이 같은 PC에서 열면 저장분 버림
+    if (cached && cached.d.me && (cached.d.me.email !== d.me.email || cached.d.build !== d.build)) { cclear(); shown = false; }  // 다른 사람이 같은 PC에서 열거나 새 버전이 배포되면 저장분 버림
     cput(bk, 'bootstrap', d);
     if (shown) { var day = B.today; B = d; drawHead(); drawTabs(); nudge(true); if (day !== d.today) { cclear(); cput(bk, 'bootstrap', d); go(CUR); } } else show(d, true);
   }).catch(function (e) {
@@ -431,7 +456,7 @@ function show(d, live) {
   {
     B = d;
     drawHead();
-    $('sidefoot').innerHTML = '<button class="linkbtn" onclick="alertSetup()">알리미 연결</button>';
+    $('sidefoot').innerHTML = '<button class="linkbtn" onclick="alertSetup()">알리미 연결</button>' + (d.build && d.build !== 'dev' ? '<div style="margin-top:6px" title="자동 배포된 버전">버전 ' + esc(d.build) + '</div>' : '');
     drawTabs();
     google.script.url.getLocation(function (loc) {
       var want = loc.parameter && loc.parameter.tab;
@@ -447,7 +472,7 @@ function show(d, live) {
 /** 첫 화면이 뜬 뒤, 자주 여는 탭을 하나씩 미리 받아 둠(누르면 바로 보이게) */
 function prefetch() {
   var L = isLead(), me = B.me.email;  // 각 화면이 보내는 값과 똑같이(같은 열쇠로 저장되게)
-  var list = [['taskList', { email: L ? ST.taskWho : me }], ['perf', { email: L ? ST.perfWho : '' }], ['checkView', { email: L ? ST.checkWho : '' }], ['gfaActions', { email: L ? ST.checkWho : '' }],
+  var list = [['perf', { email: L ? ST.perfWho : '' }], ['checkView', { email: L ? ST.checkWho : '' }],
     ['goalList', { email: L ? ST.planWho : me }], ['failureList', { email: L ? ST.planWho : me, all: !L }], ['today', undefined], ['noticeList', undefined], ['mediaNoticeList', undefined]];
   (function next(i) {
     if (i >= list.length) return;
@@ -457,13 +482,14 @@ function prefetch() {
   })(0);
 }
 
-/* 메뉴: PC 왼쪽 4묶음(오늘·성과·자료·팀장 전용), 모바일 아래 5칸(점검·할일·영업노트·실적·더보기) */
-var NAV_GROUPS = [['오늘', ['check', 'task', 'sales', 'calendar']], ['성과', ['perf', 'plan']], ['자료', ['notice', 'solution', 'guide']]];
-var NAV_SHORT = { check: '점검', task: '할일', sales: '영업노트', perf: '실적', plan: '액션플랜', calendar: '캘린더', notice: '공지', solution: '솔루션', guide: '가이드', admin: '팀 현황' };
+/* 메뉴: PC 왼쪽 4묶음(오늘·성과·자료·팀장 전용), 모바일 아래 5칸(점검·실적·액션플랜·공지·더보기) */
+var NAV_GROUPS = [['오늘', ['check', 'ad', 'calendar']], ['성과', ['perf', 'plan']], ['자료', ['notice', 'solution', 'guide']]];
+var BOTTOM = ['check', 'perf', 'plan', 'notice'];   // 휴대폰 아래 탭(나머지는 더보기)
+var NAV_SHORT = { check: '점검', ad: '광고 관리', task: '할일', sales: '영업노트', perf: '실적', plan: '액션플랜', calendar: '캘린더', notice: '공지', solution: '솔루션', guide: '가이드', admin: '팀 현황' };
 function navBadges() {
   var b = B.badges || {};
   // 빨강 = 오늘 손댈 것, 연초록 = 남은 개수, 0이면 숨김
-  return { sales: [b.calls, true], task: [b.todo, false], notice: [b.unread, false], plan: [isLead() ? (b.pending || 0) + (b.talk || 0) : 0, true] };
+  return { notice: [b.unread, false], plan: [isLead() ? (b.pending || 0) + (b.talk || 0) : 0, true] };
 }
 function nb(x) { return x && x[0] ? '<span class="nb' + (x[1] ? ' red' : '') + '">' + x[0] + '</span>' : ''; }
 function drawTabs() {
@@ -479,7 +505,7 @@ function drawTabs() {
   var lead = B.tabs.filter(function (t) { return t.lead; });
   h += rest + (lead.length ? '<div class="nav-sep"></div><div class="nav-group">팀장 전용</div>' + lead.map(function (t) { return item(t.id); }).join('') : '');
   $('tabs').innerHTML = h;
-  var bottom = ['check', 'task', 'sales', 'perf'].filter(function (id) { return has[id]; });
+  var bottom = BOTTOM.filter(function (id) { return has[id]; });
   var inMore = B.tabs.filter(function (t) { return bottom.indexOf(t.id) < 0; });
   var moreN = inMore.reduce(function (s, t) { var c = cnt[t.id]; return s + (c && c[1] ? c[0] || 0 : 0); }, 0);
   $('tabbar').innerHTML = bottom.map(function (id) {
@@ -488,7 +514,7 @@ function drawTabs() {
 }
 /** 모바일 '더보기': 아래 탭에 없는 메뉴 목록 */
 function viewMore() {
-  var cnt = navBadges(), bottom = ['check', 'task', 'sales', 'perf'];
+  var cnt = navBadges(), bottom = BOTTOM;
   $('view').innerHTML = '<div class="head"><div><h2>더보기</h2></div></div><div class="more-list">' + B.tabs.filter(function (t) { return bottom.indexOf(t.id) < 0; }).map(function (t) {
     return '<button class="nav-item' + (t.lead ? ' lead' : '') + '" onclick="go(\'' + t.id + '\')">' + esc(t.name) + nb(cnt[t.id]) + '</button>';
   }).join('') + '</div><p class="small muted" style="margin-top:14px"><button class="linkbtn" onclick="alertSetup()">알리미 연결</button></p>';
@@ -511,7 +537,7 @@ function go(id) {
   CUR = id; store('ob-tab', id); drawTabs();
   $('view').innerHTML = '<div class="loading">불러오는 중…</div>';
   if (id !== 'more' && window.scrollTo) try { window.scrollTo(0, 0); } catch (e) {}
-  ({ more: viewMore, perf: viewPerf, check: viewCheck, plan: viewPlan, sales: viewSales, task: viewTask, notice: viewNotice, solution: viewSolution, guide: viewGuide, calendar: viewCalendar, admin: viewAdmin }[id] || viewPlan)();
+  ({ more: viewMore, perf: viewPerf, check: viewCheck, ad: viewAd, plan: viewPlan, sales: viewSales, task: viewTask, notice: viewNotice, solution: viewSolution, guide: viewGuide, calendar: viewCalendar, admin: viewAdmin }[id] || viewPlan)();
 }
 function refreshBadges() { return call('badges').then(function (b) { B.badges = b; drawTabs(); return b; }); }
 
@@ -775,21 +801,55 @@ function usageBlock(u) {
   return '<div class="sec"><h3>이용 현황 <span class="muted small">' + esc(u.month) + ' · 근무일 ' + u.workdays + '일</span></h3>'
     + '<p class="muted small" style="margin:-6px 0 10px">접속·탭 사용은 자동으로 기록됩니다. 공지 확인 시간은 공지가 올라온 뒤 확인을 누르기까지 걸린 평균입니다.</p>'
     + '<div class="scroll"><table class="tbl"><tr><th>팀원</th><th class="r">접속일</th><th class="r">접속</th><th>마지막 접속</th>' + tabs.map(function (t) { return '<th class="r">' + t + '</th>'; }).join('')
-    + '<th class="r">공지 확인</th><th class="r">재알림</th><th class="r">할일 완료</th><th class="r">가망건</th><th class="r">통화</th><th class="r">계약</th><th class="r">밀린 연락</th><th>알리미</th></tr>'
+    + '<th class="r">공지 확인</th><th class="r">재알림</th><th>알리미</th></tr>'
     + u.members.map(function (m) {
       var s = m.usage, low = s.days < u.workdays * 0.6;
       return '<tr' + (low ? ' class="warn"' : '') + '><td><b>' + esc(m.name) + '</b></td><td class="r">' + s.days + '</td><td class="r">' + s.opens + '</td><td>' + (s.last ? esc(md(s.last)) + ' ' + esc(s.last.slice(11)) : '<span class="muted">없음</span>') + '</td>'
         + tabs.map(function (t) { return '<td class="r">' + (s.tabs[t] || '') + '</td>'; }).join('')
         + '<td class="r">' + (m.noticeDelay == null ? '-' : m.noticeDelay < 60 ? m.noticeDelay + '분' : Math.round(m.noticeDelay / 6) / 10 + '시간') + '</td><td class="r">' + (s.popups || '') + '</td>'
-        + '<td class="r">' + (m.tasks.rate == null ? '-' : m.tasks.rate + '%') + '</td><td class="r">' + m.sales.open + '</td><td class="r">' + m.sales.calls + '</td><td class="r">' + m.sales.contracts + '</td>'
-        + '<td class="r">' + (m.sales.overdue ? '<span class="down">' + m.sales.overdue + '</span>' : '0') + '</td><td>' + (s.alerter ? esc(md(s.alerter)) + ' ' + esc(s.alerter.slice(11)) : '<span class="muted">기록 없음</span>') + '</td></tr>';
+        + '<td>' + (s.alerter ? esc(md(s.alerter)) + ' ' + esc(s.alerter.slice(11)) : '<span class="muted">기록 없음</span>') + '</td></tr>';
     }).join('') + '</table></div><p class="muted small" style="margin-top:6px">접속일이 근무일의 60% 미만이면 주황색으로 표시합니다.</p></div>';
 }
 
 /* ───────── 오늘 점검 (6팀 일일점검 흡수) ───────── */
+/** 오늘 점검 맨 위: 중요 공지(팀장이 '중요'로 올린 공지)는 확인 여부와 상관없이 항상 보임 */
+function pinnedNotices(list) {
+  var imp = (list || []).filter(function (n) { return n.important; }).slice(0, 5);
+  if (!imp.length) return '';
+  return '<div class="pinbox">' + imp.map(function (n) {
+    return '<div class="pin"><div class="ct"><span class="tag bad">중요</span><span class="t">' + esc(n.title) + '</span><span class="meta">' + esc(n.author) + ' · ' + esc(String(n.at).slice(5, 10)) + '</span></div><div class="body small">' + linkify(n.body) + '</div></div>';
+  }).join('') + '</div>';
+}
+/** 오늘 점검 맨 위: 이번 달 누적 매출과 지난달 같은 기간 비교, 이번 달 매출 목표 달성률(팀장 = 팀 또는 고른 팀원, 팀원 = 본인) */
+function monthSummary(perf, goals, label) {
+  var x = perf && perf.daily; if (!x) return '';
+  var UNIT = { '원': 1, '천원': 1e3, '만원': 1e4, '백만원': 1e6, '억': 1e8, '억원': 1e8 };
+  var tgt = 0, done = 0;
+  (goals || []).forEach(function (g) {
+    var u = UNIT[String(g.unit || '').trim()];
+    if (g.category !== '광고매출' || !u || g.status !== '승인' || g.start > x.latest || g.end < x.latest) return;
+    if (g.period === '월') { tgt += g.target * u; done += g.achieved * u; }
+    else if (g.period === '분기' && g.month) { tgt += g.month.target * u; done += g.month.done * u; }
+  });
+  var up = (x.media || []).filter(function (m) { return m.mtd > m.prevMtd; }).sort(function (a, b) { return (b.mtd - b.prevMtd) - (a.mtd - a.prevMtd); })[0];
+  var dn = (x.media || []).filter(function (m) { return m.mtd < m.prevMtd; }).sort(function (a, b) { return (a.mtd - a.prevMtd) - (b.mtd - b.prevMtd); })[0];
+  var h = '<div class="stats" style="margin-bottom:16px"><div class="stat"><div class="l">' + esc(label) + ' 이번 달 누적 ' + md(x.month + '-01') + '~' + md(x.latest) + '</div><div class="v">' + won(x.mtd) + '</div><div class="d">'
+    + (x.hasPrev ? chg(x.mtd, x.prevMtd) + ' <span class="muted">지난달 같은 기간 ' + won(x.prevMtd) + '</span>' : '<span class="muted">지난달 일별 데이터 없음</span>') + '</div></div>';
+  h += '<div class="stat"><div class="l">이번 달 매출 목표 달성률</div>' + (tgt
+    ? '<div class="v' + (done >= tgt ? ' up' : '') + '">' + (Math.round(done / tgt * 1000) / 10) + '%</div><div class="d"><span class="muted">목표 ' + won(tgt) + ' 중 ' + won(done) + '</span></div>'
+    : '<div class="v muted" style="font-size:18px">목표 없음</div><div class="d"><button class="linkbtn" onclick="go(\'plan\')">액션플랜에서 월 매출 목표 등록</button></div>') + '</div>';
+  if (x.hasPrev && (up || dn)) h += '<div class="stat"><div class="l">매체별 변화(지난달 같은 기간 대비)</div><div class="d" style="margin-top:6px">'
+    + (dn ? '<div><b>' + esc(dn.media) + '</b> ' + chg(dn.mtd, dn.prevMtd) + ' <span class="muted">' + won(dn.mtd - dn.prevMtd) + '</span></div>' : '')
+    + (up ? '<div><b>' + esc(up.media) + '</b> ' + chg(up.mtd, up.prevMtd) + ' <span class="muted">+' + won(up.mtd - up.prevMtd) + '</span></div>' : '') + '</div></div>';
+  return h + '</div>';
+}
 function viewCheck() {
   var who = isLead() ? ST.checkWho : '';
-  call('checkView', { email: who }).then(function (d) {
+  var soft = function (p, v) { return p.catch(function () { return v; }); };   // 요약·공지는 못 받아도 점검 화면은 그대로
+  var whoName = !isLead() ? B.me.name : who ? (B.members.filter(function (m) { return m.email === who; })[0] || {}).name || '' : '팀 전체';
+  Promise.all([call('checkView', { email: who }), soft(call('perf', { email: isLead() ? who || '' : '' }), null),   // 미리 받아 둔 것과 같은 열쇠로(바로 뜨게)
+    soft(call('goalList', { email: isLead() ? who || '' : B.me.email }), []), soft(call('noticeList'), [])]).then(function (r) {
+    var d = r[0], top = pinnedNotices(r[3]) + monthSummary(r[1], r[2], whoName);
     var acc = d.empty ? [] : (d.data.accounts || []);
     var lv = function (a, l) { return (a.alerts || []).some(function (x) { return x.level === l; }); };
     var urgent = acc.filter(function (a) { return lv(a, 'urgent'); }).length;
@@ -798,17 +858,16 @@ function viewCheck() {
     var spend = acc.reduce(function (t, a) { return t + (Number(a.yesterday) || 0); }, 0);
     var h = '<div class="head"><div><h2>오늘 점검</h2><p>' + (d.empty ? '' : esc((d.data.baseDate || '').slice(5).replace('-', '/')) + ' 광고비 기준 · ' + esc(d.updatedAt || '') + ' 수집 · ') + '계정명·캠페인을 누르면 네이버 광고센터로 이동합니다</p></div>'
       + (isLead() ? '<select style="width:auto" onchange="ST.checkWho=this.value;viewCheck()">' + memberOpts(who, true) + '</select>' : '') + '</div>';
+    h += top;
     h += '<div class="row" style="justify-content:space-between;align-items:flex-end;margin-bottom:16px"><div class="todo-strip" style="margin:0">'
       + '<div class="ts' + (urgent ? ' bad' : '') + '"><b>' + urgent + '</b><span>긴급<br><span style="font-weight:500">오늘 광고 멈춤</span></span></div>'
       + '<div class="ts' + (warnN ? ' warn' : '') + '"><b>' + warnN + '</b><span>주의<br><span style="font-weight:500">이번 주 안에</span></span></div>'
       + '<div class="ts"><b style="color:var(--ink)">' + (miss + fee + trn) + '</b><span>인트라 점검<br><span style="font-weight:500">정보 누락 ' + miss + ' · 신규·이관 ' + trn + '</span></span></div></div>'
       + (acc.length ? '<div style="text-align:right"><div class="small muted">어제 ' + (who ? '' : '팀 전체 ') + '광고비</div><div style="font-size:26px;font-weight:800;color:var(--g900)">' + spend.toLocaleString() + '원</div></div>' : '') + '</div>';
     h += intraBlock(d.intra);
-    h += '<div id="gfaBox" style="margin-top:16px"></div>';
     if (d.empty) h += '<div class="empty" style="margin-top:12px"><b>네이버 SA 점검 결과가 아직 없어요</b>매일 아침 자동 수집이 끝나면 여기에 계정 점검이 나옵니다.</div>';
     else h += '<iframe id="saFrame" title="네이버 SA 점검" style="width:100%;border:0;min-height:600px;display:block;margin-top:12px"></iframe>';
     $('view').innerHTML = h;
-    gfaBlock(who);
     if (d.empty) return;
     var json = JSON.stringify(d.data).replace(/</g, '\\u003c');
     var f = $('saFrame');
@@ -825,7 +884,7 @@ var SA_SKIN = '<style>'
   + ':root,:root:not([data-theme="light"]){--bg:#f4f7f5;--surface:#fff;--ink:#13261d;--muted:#4b5f55;--line:#d8e5dc;--urgent:#b42318;--warn:#c2410c;--orange:#e8894f;--info:#2563a8;--ok:#1d7a52}'
   + 'body{background:transparent!important;font-family:"Pretendard Variable",Pretendard,-apple-system,"Malgun Gothic",sans-serif!important;color:#13261d}'
   + '.wrap{max-width:none!important;padding:0!important}.wrap>header,#guide{display:none!important}'
-  + '#tabMP,#tabGFA{display:none!important}' /* 매체 통합 = 회사 PC MP AI 수집 전용. 원보드는 계정별 실적이 같은 내용(MP AI 매체별 전일·당월)을 보여줌 */
+  + '#tabMP{display:none!important}' /* 매체 통합 = 회사 PC MP AI 수집 전용. 원보드는 계정별 실적이 같은 내용(MP AI 매체별 전일·당월)을 보여줌 */
   + 'section,.ledger{background:#fff;border:1px solid #d8e5dc;border-radius:14px;padding:18px 20px}.grid{gap:16px!important}.ledger{margin-top:16px}'
   + 'h2{font-size:18px!important;font-weight:800!important;color:#13261d!important}'
   + '.tablebox{border:0!important;border-radius:0!important}th{background:#fff!important;border-bottom:2px solid #0f3d2c!important;color:#4b5f55!important;font-weight:600!important}'
@@ -833,30 +892,6 @@ var SA_SKIN = '<style>'
   + '.ledger:has(td.empty){display:none}.summary{font-size:15px}.views button[aria-selected="true"]{background:#0f3d2c!important;color:#fff!important;border-color:#0f3d2c!important}'
   + '</style>';
 /** 인트라 점검: 한 줄 요약(건수) → 누르면 표 */
-/** GFA 액션: MP AI 매출(네이버·네이버GFA)로 고른 할 일. 오늘 점검 아래쪽, 따로 불러옴 */
-function gfaBlock(email) {
-  call('gfaActions', { email: email }).then(function (g) {
-    var box = $('gfaBox'); if (!box) return;
-    if (g.empty) { box.innerHTML = '<div class="empty"><b>GFA 액션을 만들 MP AI 매출이 아직 없어요</b>팀장 알리미가 MP AI 매출을 가져오면 채워집니다.</div>'; return; }
-    var lead = isLead() && !email;
-    var item = function (title, hint, rows, cols, level) {
-      var n = rows.length;
-      var body = '<div class="scroll" style="margin-top:8px"><table class="tbl"><tr><th>광고주</th>' + (lead ? '<th>담당</th>' : '') + cols.map(function (c) { return '<th class="r">' + c[0] + '</th>'; }).join('') + '</tr>'
-        + rows.map(function (r) { return '<tr><td><b>' + esc(r.name) + '</b>' + (r.kind ? ' <span class="tag ' + (/중단|휴면/.test(r.kind) ? 'bad' : /감액/.test(r.kind) ? 'warn' : '') + '">' + esc(r.kind) + '</span>' : '') + '</td>' + (lead ? '<td>' + esc(r.owner) + '</td>' : '')
-          + cols.map(function (c) { var v = c[1](r); return '<td class="r">' + v + '</td>'; }).join('') + '</tr>'; }).join('') + '</table></div>';
-      return n ? '<details class="irow ' + level + '"><summary><b>' + title + '</b><span class="small muted">' + hint + '</span><span class="cnt">' + n + '</span></summary>' + body + '</details>'
-        : '<div class="irow none"><b>' + title + '</b><span class="small muted">' + hint + '</span><span class="cnt up">없음</span></div>';
-    };
-    var m = function (x) { return Number(x.slice(5, 7)) + '월'; };
-    var d = function (r) { return r.lastDay ? md(r.lastDay) : '-'; };
-    box.innerHTML = '<div class="card"><div class="ct" style="justify-content:space-between;margin-bottom:6px"><span class="t">GFA 액션</span><span class="small muted">MP AI 기준 · ' + md(g.latest) + '까지</span></div>'
-      + item('GFA 제안', '검색광고 하루 평균 ' + won(g.saMin) + ' 이상인데 GFA를 안 쓰는 광고주', g.propose, [['검색광고 최근 3일 평균', function (r) { return won(r.last3); }], ['그 전 7일 평균', function (r) { return won(r.prev7); }], [m(g.month) + ' 검색광고', function (r) { return won(r.mtd); }]], 'warn')
-      + item('휴면 재라이브', m(g.prevMonth) + '엔 GFA를 썼는데 ' + m(g.month) + ' 0원', g.dormant, [[m(g.prevMonth) + ' GFA', function (r) { return won(r.prevMonth); }], ['마지막 집행', d]], 'bad')
-      + item('감액·중단', '최근 3일 평균이 그 전 7일보다 20% 넘게 줄었거나 0원', g.down, [['최근 3일 평균', function (r) { return won(r.last3); }], ['그 전 7일 평균', function (r) { return won(r.prev7); }], ['마지막 집행', d]], 'bad')
-      + item('라이브 전환·증액', '잘된 계정(지난달 0원 → 이번 달 집행, 또는 20% 넘게 늘어남)', g.up, [['최근 3일 평균', function (r) { return won(r.last3); }], ['그 전 7일 평균', function (r) { return won(r.prev7); }], [m(g.month) + ' GFA', function (r) { return won(r.mtd); }]], 'info')
-      + '<p class="muted small" style="margin-top:8px">검색광고와 GFA는 광고주명으로 짝을 짓습니다. 이름이 달라 GFA를 쓰는데도 \'GFA 제안\'에 나오면 시트 <code>설정</code> 탭 <code>GFA_연결</code>에 <code>검색광고 이름=GFA 이름</code>으로 적어 주세요.</p></div>';
-  }).catch(function (e) { var box = $('gfaBox'); if (box) box.innerHTML = '<div class="empty"><b>GFA 액션을 불러오지 못했어요</b>' + esc(e.message || e) + '</div>'; });
-}
 function intraBlock(x) {
   if (!x) return '<div class="empty"><b>인트라 점검 결과가 아직 없어요</b>매일 오전 인트라넷 수집 때 함께 들어옵니다.</div>';
   var item = function (title, hint, rows, cols, level) {
@@ -894,7 +929,11 @@ function noticePopup() {
   });
 }
 function ackAll(ids) {
-  call('noticeAck', { ids: ids }).then(function (b) { B.badges = b; drawTabs(); closeModal(); toast('확인했어요'); if (CUR === 'notice') viewNotice(); }).catch(fail);
+  // 누르면 바로 닫음(서버 응답을 기다리지 않음). 저장이 실패하면 알려 주고, 다음 알림 때 다시 뜸
+  closeModal(); toast('확인했어요');
+  if (B.badges) { B.badges.unread = 0; drawTabs(); }
+  call('noticeAck', { ids: ids }).then(function (b) { B.badges = b; drawTabs(); if (CUR === 'notice') viewNotice(); else if (CUR === 'check') viewCheck(); })
+    .catch(function (e) { toast('확인을 저장하지 못했어요. 잠시 뒤 다시 눌러 주세요. (' + (e && e.message || e) + ')', true); });
 }
 
 function viewNotice() {
@@ -1528,48 +1567,6 @@ function ahiBlock(a) {
 }
 
 /* ───────── 팀 현황 (팀장) ───────── */
-/* 팀 현황 위쪽: 자동 수집·토큰 만료·자동 업데이트 상태 + 팀원 추가 */
-function kickLine(k) {
-  var left = k.exp ? Math.round((new Date(k.exp + 'T00:00:00Z') - new Date(B.today + 'T00:00:00Z')) / 864e5) : null;
-  var soon = left !== null && left <= 30;
-  return '<div class="card" style="margin:-4px 0 14px;padding:12px 16px"><div class="row" style="justify-content:space-between;gap:10px;flex-wrap:wrap">'
-    + '<div class="small" style="line-height:1.8"><div class="' + (k.token ? 'muted' : 'down') + '">자동 수집: ' + (k.token ? (k.last ? '마지막 ' + esc(k.last) : '토큰 연결됨, 다음 시각에 실행') : '설정 탭 깃허브토큰 칸에 토큰을 넣으면 정해진 시각에 수집이 실행됩니다') + '</div>'
-    + (k.exp ? '<div class="' + (soon ? 'down' : 'muted') + '">' + (soon ? '<b>토큰 만료 ' + (left < 0 ? '지남' : left + '일 전') + '</b> · ' : '토큰 만료 ') + esc(k.exp) + (soon ? ' · 새 토큰을 만들어 설정 탭에 붙여넣어 주세요' : '') + '</div>' : '')
-    + '<div class="muted">자동 업데이트: ' + (k.upd ? esc(k.upd) : (k.updOn ? '켜짐' : '아직 연결 전 — "업데이트 확인"을 한 번 눌러 연결')) + '</div></div>'
-    + '<div class="row" style="gap:8px"><button class="btn sm" onclick="updateNow(this)">업데이트 확인</button><button class="btn sm pri" onclick="memberForm()">팀원 추가</button></div></div></div>';
-}
-function updateNow(b) {
-  b.disabled = true; b.textContent = '확인 중…';
-  call('updateSave').then(function (r) { toast(r.msg || (r.ok ? '완료' : '실패'), !r.ok); if (!r.ok) alert('업데이트 실패\n\n' + r.msg + '\n\n이 문구를 그대로 Claude에게 보내 주세요.'); viewAdmin(); })
-    .catch(function (e) { b.disabled = false; b.textContent = '업데이트 확인'; fail(e); });
-}
-function reBoot() { return net('bootstrap', {}).then(function (d) { B = d; cput(ckey('bootstrap'), 'bootstrap', d); drawTabs(); }); }
-function memberForm() {
-  openModal('<h3>팀원 추가</h3><p class="muted small" style="margin:6px 0 12px">추가하면 그 사람이 회사 구글 계정으로 원보드에 바로 들어올 수 있어요.</p>'
-    + '<div id="m_hint"></div>'
-    + '<label class="f"><span>회사 이메일</span><input type="text" id="m_email" placeholder="mp0000@mymp.co.kr"></label>'
-    + '<div class="grid2"><label class="f"><span>이름</span><input type="text" id="m_name"></label>'
-    + '<label class="f"><span>MP AI 담당자명 (다르면)</span><input type="text" id="m_mgr" placeholder="비우면 이름과 같게"></label></div>'
-    + '<div class="actions"><button class="btn ghost" onclick="closeModal()">닫기</button><button class="btn pri" onclick="memberSave()">추가</button></div>'
-    + '<h3 class="small" style="margin:18px 0 6px">지금 명단 ' + B.members.length + '명</h3>'
-    + B.members.map(function (m) { return '<div class="row small" style="justify-content:space-between;padding:6px 0;border-top:1px solid var(--line2)"><span><b>' + esc(m.name) + '</b> <span class="muted">' + esc(m.email) + (m.role === 'lead' ? ' · 팀장' : '') + '</span></span>'
-      + (m.email === B.me.email ? '' : '<button class="linkbtn" data-e="' + esc(m.email) + '" data-n="' + esc(m.name) + '" onclick="memberDel(this)">빼기</button>') + '</div>'; }).join(''));
-  call('memberHints').then(function (l) {
-    if (!l.length || !$('m_hint')) return;
-    $('m_hint').innerHTML = '<div class="banner" style="margin-bottom:12px"><b class="k">추천</b>영업노트는 쓰는데 명단에 없는 사람: '
-      + l.map(function (x) { return '<button class="chip" data-e="' + esc(x.email) + '" data-n="' + esc(x.name) + '" onclick="$(\'m_email\').value=this.dataset.e;$(\'m_name\').value=this.dataset.n">' + esc(x.name || x.email) + '</button>'; }).join(' ') + '</div>';
-  }).catch(function () {});
-}
-function memberSave() {
-  call('memberSave', { email: val('m_email'), name: val('m_name'), manager: val('m_mgr') }).then(function (r) {
-    toast(r === 'updated' ? '이미 있던 사람이라 정보를 고쳤어요' : '추가했어요');
-    return reBoot();
-  }).then(function () { memberForm(); viewAdmin(); }).catch(fail);
-}
-function memberDel(b) {
-  if (!confirm(b.dataset.n + ' 님을 명단에서 뺄까요? 지난 기록은 남고, 원보드에는 못 들어오게 됩니다.')) return;
-  call('memberDelete', { email: b.dataset.e }).then(reBoot).then(function () { toast('뺐어요'); memberForm(); viewAdmin(); }).catch(fail);
-}
 function viewAdmin() {
   var month = ST.adminMonth || B.today.slice(0, 7);
   Promise.all([call('teamStats', { month: month }), call('usageStats', { month: month })]).then(function (r) {
@@ -1582,7 +1579,7 @@ function viewAdmin() {
         return '<div class="todo-strip"><button class="ts' + (talk ? ' bad' : '') + '" onclick="go(\'plan\')"><b>' + talk + '</b>소통 대기</button><button class="ts' + (pend ? ' warn' : '') + '" onclick="go(\'plan\')"><b>' + pend + '</b>승인 대기</button>'
           + '<div class="ts' + (low.length ? ' warn' : '') + '"><b>' + low.length + '</b>달성 비율 60% 미만' + (low.length ? ' · ' + low.map(function (m) { return esc(m.name); }).join(', ') : '') + '</div></div>';
       })()
-      + (d.kick ? kickLine(d.kick) : '')
+      + (d.kick ? '<p class="small ' + (d.kick.token ? 'muted' : 'down') + '" style="margin:-6px 0 12px">자동 수집 실행: ' + (d.kick.token ? (d.kick.last ? '마지막 ' + esc(d.kick.last) : '토큰 연결됨, 다음 시각에 실행') : '설정 탭에 깃허브토큰을 넣으면 정해진 시각에 오늘 점검·인트라넷 수집이 실행됩니다') + '</p>' : '')
       + '<div class="scroll"><table class="tbl"><tr><th>팀원</th><th class="r">달성</th><th class="r">실패</th><th class="r">달성 비율</th><th class="r">소통 대기</th><th class="r">승인 대기</th><th class="r">진행 목표</th><th class="r">미확인 공지</th><th>마지막 체크</th><th>알리미</th><th></th></tr>'
       + d.members.slice().sort(function (a, b) { return ((b.talkPending || 0) + (b.pending || 0) + (b.rate !== null && b.rate < 60 ? 1 : 0)) - ((a.talkPending || 0) + (a.pending || 0) + (a.rate !== null && a.rate < 60 ? 1 : 0)); }).map(function (m) {
         var hot = m.rate !== null && m.rate < 60;
@@ -1608,6 +1605,493 @@ function alertSetup(renew) {
   }).catch(fail);
 }
 function copyCode() { var i = $('a_code'); i.select(); try { document.execCommand('copy'); toast('복사했어요'); } catch (e) { toast('직접 선택해서 복사하세요', true); } }
+
+/* ───────── 광고 관리 (내 담당 네이버 검색광고: 점검 + 메모 + 보고문) ─────────
+   원보드는 광고를 바꾸지 않음. 변경이력 엑셀은 이 화면(브라우저)에서만 읽고 서버로 올리지 않음.
+   변경이력 해석·이유 추정·문장 조립은 sa_change_report/report.py, 말투는 STYLE.md 를 옮긴 것.
+   원보드에는 소재·키워드 단위 성과가 없어 이유는 캠페인 단위(campaignPerf) 숫자로만 판단하고, 모르면 지어내지 않고 묻는다. */
+var AD = null, RP = null;
+function adUrl(a, path) {
+  if (!a.adAccountNo) return '';
+  return 'https://ads.naver.com/manage/ad-accounts/' + a.adAccountNo + (path || '/dashboard') + (a.accessManagerAccountNo ? '?accessManagerAccountNo=' + a.accessManagerAccountNo : '');
+}
+function adA(text, a, path) { var u = adUrl(a, path); return u ? '<a href="' + esc(u) + '" target="_blank" rel="noopener">' + esc(text) + '</a>' : esc(text); }
+function adHas(a, type, levels) { return (a.alerts || []).some(function (x) { return x.type === type && (!levels || levels.indexOf(x.level) >= 0); }); }
+/** 급한 순서: 0 비즈머니 부족 → 1 급감(어제 0원 포함) → 2 예산 조기 소진 → 3 7일 넘게 미수정 → 4 나머지 */
+function adRank(a) {
+  if (adHas(a, 'bizmoney', ['urgent', 'warn'])) return 0;
+  if (adHas(a, 'off', ['urgent']) || adHas(a, 'drop')) return 1;
+  if ((a.budgetHits || []).length) return 2;
+  if (a.daysSinceEdit != null && a.daysSinceEdit >= 7) return 3;
+  return 4;
+}
+function adLive(a) { return !!(a.avg7 || a.yesterday || a.monthSpend || a.last7Avg); }
+function pct(v) { return v == null ? '-' : Math.round(v).toLocaleString() + '%'; }
+/** 오늘 볼 것 2~3줄 */
+function adLooks(a) {
+  var out = [];
+  (a.alerts || []).filter(function (x) { return x.level === 'urgent' || x.level === 'warn'; })
+    .sort(function (x, y) { return (x.level === 'urgent' ? 0 : 1) - (y.level === 'urgent' ? 0 : 1); }).slice(0, 2)
+    .forEach(function (x) { out.push({ lv: x.level === 'urgent' ? 'bad' : 'warn', html: esc(x.text) }); });
+  var h = (a.budgetHits || [])[0];
+  if (h) out.push({ lv: 'warn', html: adA(h.name, a, '/sa/campaigns/' + h.id) + ' 일예산 ' + won(h.budget) + ' · 최근 7일 중 ' + h.hitDays + '일 다 씀' + (h.avgHitTime ? ' (평균 ' + esc(h.avgHitTime) + '쯤 꺼짐)' : '') + (h.limitedNow ? ' · 지금 예산 부족으로 멈춤' : '') });
+  var c = (a.campaignPerf || []).filter(function (c) { return c.avg7 > 0 && c.roasLM && c.roas7 != null && c.roas7 < c.roasLM * 0.7; })[0];
+  if (c) out.push({ lv: 'warn', html: adA(c.name, a, '/sa/campaigns/' + c.id) + ' 효율 최근 7일 ' + pct(c.roas7) + ' (지난달 ' + pct(c.roasLM) + ')' });
+  if (a.daysSinceEdit != null && a.daysSinceEdit >= 7 && !out.some(function (o) { return o.html.indexOf('수정') >= 0; }))
+    out.push({ lv: 'warn', html: a.daysSinceEdit + '일째 수정 없음' + (a.lastEditWhat ? ' · 마지막 ' + adA(a.lastEditWhat.label, a, a.lastEditWhat.path) : '') });
+  if (!out.length) out.push({ lv: '', html: '특이사항 없음' + (a.roas7 != null ? ' · 최근 7일 효율 ' + pct(a.roas7) : '') });
+  return out.slice(0, 3);
+}
+function adMemos(cid) { return (AD.memos || []).filter(function (m) { return m.cid === String(cid); }); }
+function viewAd() {
+  call('adList').then(function (d) {
+    AD = d;
+    var live = d.accounts.filter(adLive).sort(function (x, y) { return adRank(x) - adRank(y) || (y.avg7 || 0) - (x.avg7 || 0); });
+    var rest = d.accounts.filter(function (a) { return !adLive(a); });
+    AD.list = live.concat(rest);
+    var n = [0, 0, 0, 0, 0]; live.forEach(function (a) { n[adRank(a)]++; });
+    var spend = live.reduce(function (t, a) { return t + (Number(a.yesterday) || 0); }, 0);
+    var h = '<div class="head"><div><h2>광고 관리</h2><p>' + (d.baseDate ? esc(md(d.baseDate)) + ' 광고비 기준 · ' : '') + '내 담당 네이버 검색광고를 급한 순서로 봅니다. 계정명·캠페인을 누르면 광고센터로 이동해요. 원보드는 광고를 바꾸지 않습니다.</p></div></div>';
+    if (d.empty) { $('view').innerHTML = h + '<div class="empty"><b>네이버 SA 점검 결과가 아직 없어요</b>매일 아침 자동 수집이 끝나면 여기에 내 담당 계정이 나옵니다.</div>'; return; }
+    if (!d.accounts.length) { $('view').innerHTML = h + '<div class="empty"><b>내 담당으로 잡힌 네이버 검색광고 계정이 없어요</b>오늘 점검 탭에서 담당자 이름이 맞게 나오는지 확인해 주세요.</div>'; return; }
+    h += '<div class="row" style="justify-content:space-between;align-items:flex-end;margin-bottom:16px"><div class="todo-strip" style="margin:0">'
+      + '<div class="ts' + (n[0] ? ' bad' : '') + '"><b>' + n[0] + '</b>비즈머니 부족</div>'
+      + '<div class="ts' + (n[1] ? ' bad' : '') + '"><b>' + n[1] + '</b>급감</div>'
+      + '<div class="ts' + (n[2] ? ' warn' : '') + '"><b>' + n[2] + '</b>예산 조기 소진</div>'
+      + '<div class="ts' + (n[3] ? ' warn' : '') + '"><b>' + n[3] + '</b>7일 넘게 미수정</div></div>'
+      + '<div style="text-align:right"><div class="small muted">어제 내 담당 광고비 · 계정 ' + live.length + '개</div><div style="font-size:26px;font-weight:800;color:var(--g900)">' + spend.toLocaleString() + '원</div></div></div>';
+    h += live.map(function (a) { return adCard(a, AD.list.indexOf(a)); }).join('');
+    if (rest.length) h += fold('광고비가 없는 계정', rest.length + '개', '<p class="small">' + rest.map(function (a) { return adA(a.name, a); }).join(' · ') + '</p>');
+    $('view').innerHTML = h;
+  }).catch(fail);
+}
+function adCard(a, i) {
+  var r = adRank(a), tag = ['<span class="tag bad">비즈머니 부족</span>', '<span class="tag bad">급감</span>', '<span class="tag warn">예산 조기 소진</span>', '<span class="tag warn">' + a.daysSinceEdit + '일째 미수정</span>', ''][r];
+  var ms = adMemos(a.customerId), kinds = (AD.kinds || []);
+  var nums = ['어제 <b>' + won(a.yesterday) + '</b>', '7일 평균 ' + won(a.avg7), '이번 달 ' + won(a.monthSpend),
+    '효율 <b>' + pct(a.roas7) + '</b>' + (a.roasLastMonth != null ? ' (지난달 ' + pct(a.roasLastMonth) + ')' : ''), '비즈머니 ' + won(a.bizmoney)];
+  if (a.daysSinceEdit != null) nums.push('마지막 수정 ' + (a.daysSinceEdit <= 0 ? '오늘' : a.daysSinceEdit + '일 전'));
+  nums.push('<label class="ad-watch" title="체크한 계정만 알리미가 광고센터에서 변경이력을 읽어 옵니다"><input type="checkbox"' + ((AD.watch || {})[a.customerId] ? ' checked' : '') + ' onchange="adWatch(' + i + ',this)"> 변경이력 자동 읽기</label>');
+  return '<div class="card ad-card' + (r < 2 ? ' hot' : '') + '">'
+    + '<div class="ad-top"><div class="ad-name">' + adA(a.name, a) + ' ' + tag + '</div>'
+    + '<div class="row" style="flex-wrap:nowrap"><button class="btn pri sm" onclick="adReport(' + i + ')">보고문 만들기</button>'
+    + '<details class="kebab"><summary class="btn sm more" aria-label="더보기">···</summary><div class="menu">'
+    + '<button onclick="adMemoAll(' + i + ')">메모 모두 보기' + (ms.length ? ' (' + ms.length + ')' : '') + '</button>'
+    + (adUrl(a) ? '<button onclick="window.open(\'' + esc(adUrl(a)) + '\',\'_blank\',\'noopener\')">광고센터 열기</button>' : '') + '</div></details></div></div>'
+    + '<div class="ad-nums">' + nums.map(function (x) { return '<span>' + x + '</span>'; }).join('') + '</div>'
+    + '<ul class="ad-look">' + adLooks(a).map(function (o) { return '<li class="' + o.lv + '">' + o.html + '</li>'; }).join('') + '</ul>'
+    + ms.slice(0, 2).map(function (m) { return '<div class="ad-memo"><span class="muted">' + esc(md(m.date)) + ' ' + esc(m.kind) + '</span> ' + esc(m.text) + '</div>'; }).join('')
+    + '<div class="ad-write"><select id="am_k' + i + '" aria-label="메모 분류">' + opts(kinds, kinds[0]) + '</select>'
+    + '<input type="text" id="am_t' + i + '" maxlength="500" placeholder="한 줄 메모 · 왜 바꿨는지, 통화 내용, 다음 계획" onkeydown="if(event.key===\'Enter\')adMemoSave(' + i + ')">'
+    + '<button class="btn sm" onclick="adMemoSave(' + i + ')">저장</button></div></div>';
+}
+function adMemoSave(i) {
+  var a = AD.list[i], t = val('am_t' + i).trim();
+  if (!t) return toast('메모 내용을 적어주세요', true);
+  call('adMemoSave', { cid: a.customerId, name: a.name, kind: val('am_k' + i), text: t }).then(function () { toast('메모를 남겼어요'); viewAd(); }).catch(fail);
+}
+function adWatch(i, el) {
+  var a = AD.list[i], on = el.checked;
+  call('adWatchSave', { cid: a.customerId, name: a.name, on: on }).then(function () {
+    AD.watch = AD.watch || {}; if (on) AD.watch[a.customerId] = 1; else delete AD.watch[a.customerId];
+    toast(on ? '이 계정 변경이력을 알리미가 읽어 옵니다(광고센터가 열려 있을 때 15분마다)' : '이 계정은 변경이력을 읽지 않아요');
+  }).catch(function (e) { el.checked = !on; fail(e); });
+}
+function adMemoAll(i) {
+  var a = AD.list[i], ms = adMemos(a.customerId);
+  openModal('<h3>메모 · ' + esc(a.name) + '</h3><p class="muted small" style="margin:4px 0 10px">최근 두 달 메모입니다. 보고문을 만들 때 기간에 맞는 메모가 자동으로 들어가요.</p>'
+    + (ms.length ? '<div class="scroll"><table class="tbl"><tr><th>날짜</th><th>분류</th><th>내용</th><th></th></tr>' + ms.map(function (m) {
+      return '<tr><td>' + esc(md(m.date)) + '</td><td>' + esc(m.kind) + '</td><td>' + esc(m.text) + '</td><td><button class="btn sm no" onclick="adMemoDel(\'' + esc(m.id) + '\')">삭제</button></td></tr>';
+    }).join('') + '</table></div>' : '<div class="empty">아직 메모가 없어요.</div>')
+    + '<div class="actions"><button class="btn pri" onclick="closeModal()">닫기</button></div>');
+}
+function adMemoDel(id) { if (!confirm('이 메모를 지울까요?')) return; call('adMemoDelete', { id: id }).then(function () { closeModal(); toast('지웠어요'); viewAd(); }).catch(fail); }
+
+/* ── 변경이력 파일 읽기 (report.py read_rows·parse_change 를 옮김) ── */
+var CH_COLS = { '변경일자': 'when', '변경일시': 'when', '일시': 'when', '변경유형': 'kind', '변경자': 'who', '캠페인': 'campaign', '광고그룹': 'adgroup', '변경내용': 'detail' };
+var CH_TARGET = { nad: '소재', nkw: '키워드', grp: '광고그룹', cmp: '캠페인' };
+function chNorm(s) { return String(s == null ? '' : s).replace(/\s+/g, ''); }
+function chCsv(text) {
+  text = text.replace(/^﻿/, '');
+  var d = (text.split('\t').length > text.split(',').length) ? '\t' : ',', rows = [], row = [], cur = '', q = false;
+  for (var i = 0; i < text.length; i++) {
+    var c = text[i];
+    if (q) { if (c === '"') { if (text[i + 1] === '"') { cur += '"'; i++; } else q = false; } else cur += c; }
+    else if (c === '"' && cur === '') q = true;
+    else if (c === d) { row.push(cur); cur = ''; }
+    else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; row.push(cur); rows.push(row); row = []; cur = ''; }
+    else cur += c;
+  }
+  if (cur !== '' || row.length) { row.push(cur); rows.push(row); }
+  return rows;
+}
+/** 파일 내용(ArrayBuffer) → 표(문자열 2차원 배열). 엑셀은 SheetJS, csv·txt 는 직접 읽음(utf-8 → 안 되면 cp949) */
+function chTable(buf, name) {
+  if (/\.(xlsx|xlsm|xls)$/i.test(name)) {
+    if (!window.XLSX) throw new Error('엑셀 도구를 불러오지 못했어요. 새로고침 후 다시 시도하세요.');
+    var wb = XLSX.read(buf, { type: 'array', cellDates: true }), ws = wb.Sheets[wb.SheetNames[0]];
+    var p2 = function (n) { return ('0' + n).slice(-2); };
+    return XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: '' }).map(function (r) {
+      return r.map(function (v) {
+        if (v instanceof Date) return v.getFullYear() + '-' + p2(v.getMonth() + 1) + '-' + p2(v.getDate()) + ' ' + p2(v.getHours()) + ':' + p2(v.getMinutes());
+        return v == null ? '' : String(v);
+      });
+    });
+  }
+  var text;
+  try { text = new TextDecoder('utf-8', { fatal: true }).decode(buf); } catch (e) { text = new TextDecoder('euc-kr').decode(buf); }
+  return chCsv(text);
+}
+function chRows(table) {
+  var hi = -1;
+  for (var i = 0; i < Math.min(20, table.length) && hi < 0; i++) if (table[i].filter(function (c) { return CH_COLS[chNorm(c)]; }).length >= 3) hi = i;
+  if (hi < 0) throw new Error('변경이력 칸(변경일자·변경 유형·캠페인·광고그룹·변경 내용)을 찾지 못했어요. 광고센터 변경이력에서 내려받은 파일을 그대로 넣어주세요.');
+  var keys = table[hi].map(function (c) { return CH_COLS[chNorm(c)]; }), rows = [];
+  table.slice(hi + 1).forEach(function (r) {
+    var row = {}; keys.forEach(function (k, j) { if (k) row[k] = String(r[j] == null ? '' : r[j]).trim(); });
+    if (row.detail || row.kind) rows.push(row);
+  });
+  return rows;
+}
+function chWhen(s) { var m = /(\d{4})[.\-\/]\s*(\d{1,2})[.\-\/]\s*(\d{1,2})/.exec(s || ''); return m ? m[1] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[3]).slice(-2) : ''; }
+function chSide(text) {
+  var out = {};
+  String(text || '').split(/[\n·•]/).forEach(function (line) {
+    var k = line.indexOf(':'); if (k < 0) return;
+    var key = chNorm(line.slice(0, k)); if (key) out[key] = line.slice(k + 1).trim();
+  });
+  return out;
+}
+function chNum(v) { v = String(v == null ? '' : v).replace(/[^\d.\-]/g, ''); return v === '' || v === '-' || v === '.' || isNaN(Number(v)) ? null : Number(v); }
+function chParse(row) {
+  var detail = row.detail || '', m = /\b((?:nad|nkw|grp|cmp)-[a-z0-9-]+)/.exec(detail), tid = m ? m[1] : '', before = {}, after = {};
+  var sp = /변경\s*전/.exec(detail);
+  if (sp) {
+    var body = detail.slice(sp.index + sp[0].length), af = /변경\s*후/.exec(body);
+    before = chSide(af ? body.slice(0, af.index) : body); after = af ? chSide(body.slice(af.index + af[0].length)) : {};
+  }
+  var kind = chNorm(row.kind), action = '기타', delta = null, bb = chNum(before['입찰가']), ba = chNum(after['입찰가']);
+  var bk = Object.keys(after).filter(function (k) { return k.indexOf('예산') >= 0; })[0];
+  var ok = Object.keys(after).filter(function (k) { return ['상태', '노출상태', 'ON/OFF', '사용여부'].indexOf(k) >= 0 || k.toLowerCase().indexOf('on/off') >= 0; })[0];
+  if (bb !== null && ba !== null && bb !== ba) { action = ba > bb ? '입찰가 상향' : '입찰가 하향'; delta = [bb, ba]; }
+  else if (bk && before[bk] !== after[bk]) { var b = chNum(before[bk]), a2 = chNum(after[bk]); action = (b || 0) < (a2 || 0) ? '예산 상향' : '예산 하향'; delta = [b, a2]; }
+  else if (ok) { var v = after[ok].toUpperCase(); action = (v.indexOf('OFF') >= 0 || v.indexOf('중지') >= 0 || v.indexOf('꺼') >= 0) ? 'OFF' : 'ON'; }
+  else if (kind.indexOf('등록') >= 0 || detail.indexOf('등록') >= 0 || kind.indexOf('추가') >= 0) action = '등록';
+  else if (kind.indexOf('삭제') >= 0 || detail.indexOf('삭제') >= 0) action = '삭제';
+  return { date: chWhen(row.when), campaign: String(row.campaign || '').replace(/^[^\p{L}\p{N}_\[(]+/u, ''), adgroup: row.adgroup || '', id: tid,
+    // 대상: ID(nad-·nkw-…)가 있으면 그걸로, 없으면(키워드 변경은 키워드 글자만 옴) '변경 유형' 글자로
+    target: (tid && CH_TARGET[tid.slice(0, 3)]) || ['키워드', '소재', '광고그룹', '캠페인'].filter(function (t) { return kind.indexOf(t) >= 0; })[0] || '설정',
+    action: action, delta: delta, kind: row.kind || '', who: row.who || '' };
+}
+/** 변경자 SYSTEM(비즈머니 중단·재개 같은 자동 기록)은 내가 한 조정이 아니라서 뺌 */
+function chRead(buf, name) { return chRows(chTable(buf, name)).map(chParse).filter(function (c) { return (c.action !== '기타' || c.kind) && String(c.who).toUpperCase() !== 'SYSTEM'; }); }
+
+/* ── 숫자·말투 (STYLE.md) ── */
+function rpMan(v) { v = Math.round(Number(v) || 0); return v >= 10000 ? Math.round(v / 10000).toLocaleString() + '만원' : v.toLocaleString() + '원'; }
+function rpWon(v) { return Math.round(Number(v) || 0).toLocaleString() + '원'; }
+/** 효율을 말로: 480 → '400% 후반대', 1230 → '1,200%대' */
+function rpRoas(v) {
+  v = Math.round(v);
+  if (v < 100) return v + '%';
+  var h = Math.floor(v / 100) * 100, r = v - h;
+  if (v >= 1000) return h.toLocaleString() + '%대';
+  return h + '% ' + (r < 34 ? '초반대' : r < 67 ? '중반대' : '후반대');
+}
+function rpPick(list, seed, salt) { return list[((seed || 0) + (salt || 0)) % list.length]; }
+/** 직접 적은 이유를 문장에 잇기: '시즌 종료 대비' → '시즌 종료 대비로' (이미 이어지는 말로 끝나면 그대로) */
+function rpJoin(s) {
+  s = String(s).trim().replace(/[.。!]+$/, '');
+  if (!s || /(어|해|여|서|라|고|며|으로|로|위해|때문에|되어|하여|아)$/.test(s)) return s;
+  var c = s.charCodeAt(s.length - 1);
+  if (c < 0xAC00 || c > 0xD7A3) return s + '(으)로';
+  var j = (c - 0xAC00) % 28;
+  return s + (j === 0 || j === 8 ? '로' : '으로');
+}
+function rpShort(name) { return String(name || '').replace(/\(.*?\)\s*$/, '').trim() || String(name || ''); }
+function rpGreet(seed, now) {
+  var dow = now.getDay(), am = now.getHours() < 12;
+  if (am && dow === 1) return rpPick(['좋은아침 이십니다. 이번주도 파이팅입니다!', '안녕하세요 좋은한주파이팅입니다!'], seed);
+  if (am && dow === 5) return rpPick(['좋은아침 이십니다. 한주 고생하셨습니다!', '안녕하세요 좋은아침 이십니다.'], seed);
+  if (am) return rpPick(['안녕하세요 좋은아침 이십니다.', '좋은아침 이십니다.'], seed);
+  if (dow === 5) return rpPick(['안녕하세요. 한주 고생하셨습니다!', '안녕하세요.'], seed);
+  return '안녕하세요.';
+}
+var RP_FOLLOW = {
+  '입찰가 하향': ['효율 회복되는지 지속체크하겠습니다.', '데이터 지켜보면서 조정하겠습니다.', '효율 올라오는지 체크해보겠습니다.'],
+  'OFF': ['비효율 정리 후 남은 예산 효율 지켜보겠습니다.', '정리 이후 효율 변화 지켜보고 말씀드리겠습니다.'],
+  '예산 하향': ['효율 회복되는지 지속체크하겠습니다.', '소진 흐름 지켜보면서 조정하겠습니다.'],
+  '입찰가 상향': ['노출·효율 같이 지켜보면서 조정하겠습니다.', '효율 유지되는지 지켜보고 말씀드리겠습니다.'],
+  '예산 상향': ['효율 무너지지 않는지 지켜보면서 조정하겠습니다.', '소진 흐름 지켜보고 말씀드리겠습니다.'],
+  'ON': ['반응 지켜보면서 판단하겠습니다.', '데이터 좀더 지켜보고 판단할 예정입니다.'],
+  '등록': ['데이터 쌓이는대로 정리해서 말씀드리겠습니다.', '데이터 쌓이면 체크해보겠습니다.'],
+  '삭제': ['']
+};
+var RP_WHY = {
+  '입찰가 하향': ['효율이 떨어져', '효율이 낮은 부분이 확인되어'],
+  '입찰가 상향': ['효율이 올라가 매출 상승 테스트를 위해', '효율이 올라온 부분이 있어 매출 상승 테스트 차원에서']
+};
+var RP_CLOSE = ['데이터 지켜보면서 지속 말씀드리겠습니다.', '지속체크하면서 말씀드리겠습니다.', '데이터 체크 후 지속 말씀드리겠습니다.'];
+
+/* ── 이유 추정 (report.py guess_reason 을 캠페인 단위 숫자에 맞게) ──
+   c = campaignPerf 한 줄(최근 7일·지난달 일평균 광고비와 구매완료 효율), hit = 그 캠페인의 예산 소진 기록.
+   숫자로 설명되지 않으면 cat 'unknown' — 이유를 지어내지 않고 직접 적게 한다. */
+function adGuess(action, c, hit, target, seed) {
+  var no = { cat: 'unknown', text: '' };
+  if (!c || !(c.avg7 * 7 >= 10000)) return no;      // 성과가 없거나 7일 광고비 1만원 미만: 판단 보류
+  var r = c.roas7, lm = c.roasLM, trend = lm ? '(지난달 ' + pct(lm) + ')' : '';
+  if (action === '입찰가 하향' || action === 'OFF' || action === '예산 하향') {
+    if (!r) return { cat: 'no_conv', text: rpPick(['최근 7일 광고비 ' + rpMan(c.avg7 * 7) + ' 소진 대비 구매가 없어', '최근 7일 ' + rpMan(c.avg7 * 7) + ' 소진대비 효율이 없어'], seed) };
+    if (r < target) return { cat: 'below', text: rpPick(['최근 7일 구매완료 효율이 ' + pct(r) + trend + '로 기준(' + target + '%)보다 낮아', '최근 7일 효율이 ' + pct(r) + trend + '로 기준(' + target + '%) 대비 낮은 부분이 확인되어'], seed) };
+    if (lm && r < lm * 0.7) return { cat: 'drop', text: '효율이 지난달 ' + pct(lm) + '에서 최근 7일 ' + pct(r) + '로 하락해' };
+    if (c.avgLM && c.avg7 > c.avgLM * 1.5) return { cat: 'spend_up', text: '광고비가 지난달 일평균 대비 ' + (c.avg7 / c.avgLM).toFixed(1) + '배로 늘어 소진 관리를 위해' };
+    return no;
+  }
+  if (action === '입찰가 상향' || action === 'ON' || action === '예산 상향') {
+    if (action === '예산 상향' && hit) return { cat: 'budget', text: '일예산이 최근 7일 중 ' + hit.hitDays + '일 일찍 소진되어 노출 확보를 위해' };
+    if (r != null && r >= target) return { cat: 'high', text: rpPick(['최근 7일 구매완료 효율 ' + pct(r) + trend + '로 기준 이상이라 노출 확대를 위해', '최근 7일 효율이 ' + pct(r) + trend + '로 높은편이라 노출을 더 가져가기 위해'], seed) };
+  }
+  return no;
+}
+function adCamp(a, name) {
+  var n = chNorm(name), list = a.campaignPerf || [];
+  if (!n) return null;
+  return list.filter(function (c) { return chNorm(c.name) === n; })[0] || list.filter(function (c) { var m = chNorm(c.name); return m && (m.indexOf(n) >= 0 || n.indexOf(m) >= 0); })[0] || null;
+}
+/** 변경 묶기(캠페인 × 변경 × 대상) → 문장 재료. reasons[key] = 직접 적은 이유, memos = 그날 '조정 이유' 메모 */
+function adGroups(a, changes, opt) {
+  var map = {}, order = [];
+  changes.forEach(function (c) { var k = c.campaign + '|' + c.action + '|' + c.target; if (!map[k]) { map[k] = []; order.push(k); } map[k].push(c); });
+  return order.map(function (k, idx) {
+    var cs = map[k], c0 = cs[0], n = cs.length, camp = adCamp(a, c0.campaign);
+    var hit = camp ? (a.budgetHits || []).filter(function (h) { return h.id === camp.id; })[0] : null;
+    var cnt = n > 1 ? c0.target + ' ' + n + '개' : c0.target, act = c0.action, what;
+    if (act.indexOf('입찰가') === 0) {
+      var bs = cs.filter(function (c) { return c.delta && c.delta[0]; }).map(function (c) { return (c.delta[1] - c.delta[0]) / c.delta[0] * 100; });
+      var avg = bs.length ? bs.reduce(function (s, x) { return s + x; }, 0) / bs.length : 0;
+      what = cnt + ' 입찰가 ' + (n > 1 ? '평균 ' : '') + Math.abs(avg).toFixed(0) + '% ' + act.slice(-2) + ' 조정';
+    } else if (act.indexOf('예산') === 0) what = cnt + ' 예산 ' + act.slice(-2) + ' 조정';
+    else if (act === 'ON' || act === 'OFF') what = cnt + ' ' + act + ' 처리';
+    // 종류를 모르는 변경: '설정 설정 변경'처럼 같은 말이 겹치지 않게(변경 유형에 이미 대상이 들어 있으면 그것만)
+    else if (act === '기타') { var kd = String(c0.kind || '').trim(); what = (!kd ? c0.target + ' 변경' : kd.indexOf(c0.target) === 0 ? kd : c0.target + ' ' + kd) + ' ' + n + '건 진행'; }
+    else what = cnt + ' ' + act;
+    var typed = (opt.reasons || {})[k], memo = !typed && (opt.memos || []).filter(function (m) { var s = chNorm(rpShort(c0.campaign)); return s && chNorm(m.text).indexOf(s) >= 0; })[0];
+    var g = opt.noGuess ? { text: '' } : adGuess(act, camp, hit, opt.target, opt.seed + idx), reason = '', basis = '-';
+    if (typed) { reason = rpJoin(typed); basis = '직접 입력'; }
+    else if (memo) { reason = rpJoin(memo.text.replace(new RegExp('^\\s*' + rpShort(c0.campaign).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*[:\\-·,]?\\s*'), '')); basis = '메모'; }
+    else if (g.text) { reason = (c0.target === '캠페인' ? '' : '캠페인 기준 ') + g.text; basis = '캠페인 숫자'; }
+    // 팀장 기본 이유(사용자 지시 2026-11-30): 숫자·메모로 설명이 안 되는 입찰가 조정은 낮춤 = 효율 하락, 올림 = 효율 상승에 따른 매출 상승 테스트
+    else if (RP_WHY[act]) { reason = rpPick(RP_WHY[act], opt.seed, idx); basis = '기본 문구'; }
+    var follow = rpPick(RP_FOLLOW[act] || ['데이터 지켜보면서 조정하겠습니다.'], opt.seed, idx);
+    if ((act === '입찰가 하향' || act === '예산 하향') && camp && camp.roas7 != null && camp.roas7 >= opt.target) follow = '효율 유지되는지 지켜보면서 조정하겠습니다.';
+    return { key: k, campaign: c0.campaign, action: act, target: c0.target, n: n, what: what, reason: reason, basis: basis, camp: camp, follow: follow, usedMemo: memo ? memo.id : '',
+      line: '- ' + (reason ? reason + ' ' : '') + what + '하였습니다.' };   // 다음 계획은 줄마다 붙이지 않고 맨 끝에 한 번만(사용자 지시 2026-11-30)
+  });
+}
+/** 계정 현황 한 줄 (당일 보고용) */
+function rpStatus(a, seed) {
+  if (!a.last7Avg && !a.avg7) return '- 현재 최근 7일 소진이 없는 상황입니다.';
+  var avg = rpMan(a.last7Avg || a.avg7), r = a.roas7, lm = a.roasLastMonth;
+  if (r == null) return '- 현재 최근 7일 일평균 광고비 ' + avg + ' 소진중입니다.';
+  if (r === 0) return '- 현재 최근 7일 일평균 광고비 ' + avg + ' 소진중이며 구매완료 전환은 아직 없는 상황입니다.';
+  var s = rpPick(['- 현재 최근 7일 일평균 광고비 ' + avg + ', 효율은 ' + rpRoas(r) + ' 상황입니다.', '- 최근 7일 기준 일평균 ' + avg + ' 소진중이며 효율은 ' + rpRoas(r) + '로 확인됩니다.'], seed);
+  if (lm) s += r < lm * 0.85 ? ' 지난달(' + pct(lm) + ') 대비 다소 떨어진 부분이 있습니다.' : r > lm * 1.15 ? ' 지난달(' + pct(lm) + ')보다 올라온 상황입니다.' : ' 지난달과 비슷하게 유지되고 있습니다.';
+  return s;
+}
+function rpBetween(list, from, to) { return list.filter(function (x) { return x.date >= from && x.date <= to; }); }
+function rpChgWord(cur, prev) { var p = (cur / prev - 1) * 100; return Math.abs(p) < 3 ? '비슷한 수준이고' : '약 ' + Math.abs(p).toFixed(0) + '% ' + (p > 0 ? '늘었고' : '줄었고'); }
+function rpRoasMove(cur, prev) { return cur > prev * 1.05 ? '올라온 상황입니다.' : cur < prev * 0.95 ? '다소 낮아진 상황입니다.' : '비슷하게 유지되고 있습니다.'; }
+/** 기간 안의 조정 내용 줄(엑셀 변경 + 메모) */
+function rpAdjust(a, o, from, to) {
+  var ch = rpBetween(o.changes || [], from, to), covered = {}; ch.forEach(function (c) { covered[c.date] = 1; });
+  var why = rpBetween(o.memos, from, to).filter(function (m) { return m.kind === '조정 이유'; }), used = {};
+  // 주간·월간은 조정 요약만: 지금의 최근 7일 숫자는 그때 숫자가 아니라서 이유로 붙이지 않음(직접 적은 이유·메모만 반영)
+  var gs = adGroups(a, ch, { reasons: o.reasons, target: o.target, seed: o.seed, noGuess: true, memos: why });
+  gs.forEach(function (g) { if (g.usedMemo) used[g.usedMemo] = 1; });
+  var lines = gs.slice(0, 8).map(function (g) { return '- ' + rpShort(g.campaign) + ' : ' + (g.reason ? g.reason + ' ' : '') + g.what + '하였습니다.'; });
+  if (gs.length > 8) lines.push('- 그 외 ' + (gs.length - 8) + '건도 조정 진행하였습니다.');
+  rpBetween(o.memos, from, to).filter(function (m) { return (m.kind === '조정 이유' && !used[m.id]) || (m.kind === '변경 요약' && !covered[m.date]); }).reverse()
+    .forEach(function (m) {
+      if (m.kind === '변경 요약') m.text.split(' / ').forEach(function (t) { lines.push('- ' + md(m.date) + ' ' + t + '하였습니다.'); });
+      else lines.push('- ' + m.text);
+    });
+  return { lines: lines, groups: gs };
+}
+/**
+ * 보고문 만들기. a = 계정, o = { type: day|week|month, fmt: kakao|mail, month: this|last, seed, target, changes, reasons,
+ *   memos(이 계정 메모), today('YYYY-MM-DD'), base(광고비 기준일), now(Date), me(보내는 사람 이름) }
+ * 돌려줌: { text, groups(근거표), ask(이유를 직접 적어야 하는 묶음), note(화면 안내), day }
+ */
+function adReportText(a, o) {
+  var L = [], seed = o.seed || 0, memos = o.memos || [], base = o.base || o.today, groups = [], note = [];
+  var needCharge = adHas(a, 'bizmoney', ['urgent', 'warn']);
+  var plan = function (from, to) { return rpBetween(memos, from, to).filter(function (m) { return m.kind === '다음 계획'; }).map(function (m) { return m.text; }); };
+  if (o.type === 'day') {
+    // 당일 보고: 파일은 그 안의 가장 최근 날짜, 알리미가 가져온 것은 오늘(오늘 변경이 없으면 변경 없이 작성)
+    var dates = (o.changes || []).map(function (c) { return c.date; }).filter(String).sort(), day = dates.length && !o.auto ? dates[dates.length - 1] : o.today;
+    var ch = (o.changes || []).filter(function (c) { return !c.date || c.date === day; });
+    var dm = memos.filter(function (m) { return m.date === day || m.date === o.today; });
+    var stale = day < addDays(base, -1);   // '최근 7일' 숫자는 수집 기준일 것이라, 오래된 변경의 이유로는 쓰지 않음
+    groups = adGroups(a, ch, { reasons: o.reasons, target: o.target, seed: seed, noGuess: stale, memos: dm.filter(function (m) { return m.kind === '조정 이유'; }) });
+    if (stale && groups.length) note.push('변경일(' + md(day) + ')이 며칠 지나서, 지금의 최근 7일 숫자로는 이유를 붙이지 않았어요.');
+    var used = {}; groups.forEach(function (g) { if (g.usedMemo) used[g.usedMemo] = 1; });
+    L.push(rpGreet(seed, o.now), '', '네이버 검색광고', rpStatus(a, seed));
+    var by = {}, ord = [];
+    groups.forEach(function (g) { if (!by[g.campaign]) { by[g.campaign] = []; ord.push(g.campaign); } by[g.campaign].push(g.line); });
+    ord.slice(0, 6).forEach(function (c) { L.push('', rpShort(c)); L = L.concat(by[c]); });
+    if (ord.length > 6) L.push('', '- 그 외 ' + (ord.length - 6) + '개 캠페인도 조정 진행하였습니다.');
+    var extra = dm.filter(function (m) { return m.kind === '조정 이유' && !used[m.id]; });
+    if (extra.length) { if (groups.length) L.push(''); extra.forEach(function (m) { L.push('- ' + m.text); }); }
+    L.push('');
+    if (needCharge) L.push('더불어 비즈머니 잔액이 얼마 남지 않아 네이버 검색광고 광고비 충전한번 부탁드립니다!');
+    var pl = plan(day < o.today ? day : o.today, o.today);
+    // 맺음말 한 번: 다음 계획 메모 → 가장 많은 조정 종류의 다음 계획 → 기본 맺음말
+    var cnt = {}, top = null;
+    groups.forEach(function (g) { cnt[g.action] = (cnt[g.action] || 0) + g.n; if (g.follow && (!top || cnt[g.action] > cnt[top.action])) top = g; });
+    var kinds = Object.keys(cnt).filter(function (k) { return k !== '기타' && k !== '삭제'; });
+    L = L.concat(pl.length ? pl : [top && kinds.length === 1 ? top.follow : rpPick(RP_CLOSE, seed)]);
+    if (!groups.length && !extra.length) note.push('변경이력 엑셀도 오늘 메모도 없어 성과 숫자만 들어갔어요.');
+    return { text: L.join('\n'), groups: groups, ask: groups.filter(function (g) { return !g.reason; }), note: note, day: day, used: ch.length };
+  }
+  var mail = o.fmt === 'mail', head = function (n, t) { return mail ? n + '. ' + t : t; };
+  if (o.type === 'week') {
+    var from = addDays(base, -6), rng = md(from) + '~' + md(base);
+    var sp = a.last7Spend != null ? a.last7Spend : (a.last7Avg || 0) * 7, exact = a.last7Spend != null, p7 = (a.purchase || {}).last7 || {}, p14 = (a.purchase || {}).last14 || {};
+    var sp14 = a.last14Spend != null ? a.last14Spend : (a.roas14 ? (p14.amt || 0) / a.roas14 * 100 : null);
+    var psp = sp14 != null ? sp14 - sp : null, proas = psp > 0 ? Math.round(((p14.amt || 0) - (p7.amt || 0)) / psp * 100) : null;
+    if (mail) L.push('제목: [네이버 검색광고] 주간 보고 (' + rng + ')', '', '안녕하세요. ' + (o.me || '') + '입니다.', '네이버 검색광고 주간 현황 보고드립니다.', '', '1. 성과 (' + rng + ')');
+    else L.push(rpGreet(seed, o.now), rpPick(['네이버 검색광고 주간 현황 말씀드립니다.', '이번주 네이버 검색광고 현황 공유드립니다.'], seed), '', '네이버 검색광고 (' + rng + ')');
+    L.push('- 광고비 : ' + (exact ? rpWon(sp) : '약 ' + rpMan(sp)));
+    if (p7.amt != null) L.push('- 구매완료 매출 : ' + rpWon(p7.amt));
+    L.push('- 효율 : ' + pct(a.roas7));
+    var cmp = '';
+    if (psp > 0 && proas != null && a.roas7 != null) cmp = '전주 대비 광고비는 ' + rpChgWord(sp, psp) + ' 효율은 ' + pct(proas) + ' → ' + pct(a.roas7) + '로 ' + rpRoasMove(a.roas7, proas);
+    else if (a.lastMonthAvg && a.roas7 != null && a.roasLastMonth) cmp = '지난달 대비 일평균 광고비는 ' + rpChgWord(sp / 7, a.lastMonthAvg) + ' 효율은 ' + pct(a.roasLastMonth) + ' → ' + pct(a.roas7) + '로 ' + rpRoasMove(a.roas7, a.roasLastMonth);
+    if (cmp) L.push('', cmp);
+    if (psp > 0 && a.roasLastMonth && a.roas7 != null) L.push((a.roas7 < a.roasLastMonth * 0.85 ? '다만 ' : '더불어 ') + '지난달 평균 효율(' + pct(a.roasLastMonth) + ')과 비교하면 ' + (a.roas7 < a.roasLastMonth * 0.85 ? '다소 낮은 상황입니다.' : a.roas7 > a.roasLastMonth * 1.15 ? '높은 상황입니다.' : '비슷한 수준입니다.'));
+    var adj = rpAdjust(a, o, from, o.today); groups = adj.groups;
+    L.push('', head(2, '이번주 조정 내용'));
+    if (adj.lines.length) L = L.concat(adj.lines);
+    // "조정 없음"은 알리미가 이 계정 변경이력을 실제로 읽어 왔고 그 안에 변경이 없을 때만 말한다.
+    // (아침 수집의 '마지막 수정일'은 키워드·소재 수정과 오늘 수정을 모르므로 근거로 쓰지 않는다)
+    else if (o.auto) L.push('- 최근 7일은 별도 조정 없이 현재 입찰가로 유지하였습니다.');
+    else L.push('- (이번주 조정 내용을 적어주세요' + (a.lastEdit ? ' · 마지막 수정 ' + md(a.lastEdit.slice(0, 10)) + (a.lastEditWhat ? ' ' + a.lastEditWhat.label : '') : '') + ')');
+    var wp = plan(from, o.today);
+    L.push('', head(3, '다음주 계획'));
+    L = L.concat(wp.length ? wp.map(function (t) { return '- ' + t; }) : ['- (다음주 계획을 적어주세요)']);
+    if (needCharge) L.push('', '더불어 비즈머니 잔액이 얼마 남지 않아 네이버 검색광고 광고비 충전한번 부탁드립니다!');
+    L.push('');
+    if (mail) L.push('확인 후 궁금하신 부분 말씀주시면 답변드리겠습니다.', '감사합니다.'); else L.push('감사합니다!');
+    if (!exact) note.push('광고비는 일평균으로 계산한 값이라 "약"으로 적었어요(다음 수집부터 정확한 합계가 들어옵니다).');
+    return { text: L.join('\n'), groups: groups, ask: [], note: note };
+  }
+  // 월간
+  var last = o.month === 'last', m0 = base.slice(0, 7), mm = last ? addMonths(m0, -1) : m0, mn = Number(mm.slice(5)) + '월';
+  var mfrom = mm + '-01', mto = last ? addDays(m0 + '-01', -1) : base, days = Number(mto.slice(8));
+  var msp, mroas, mamt, mexact = true;
+  if (last) { msp = a.lastMonthSpend != null ? a.lastMonthSpend : (mexact = false, (a.lastMonthAvg || 0) * days); mroas = a.roasLastMonth; mamt = ((a.purchase || {}).last_month || {}).amt; }
+  else { msp = a.monthSpend || 0; mroas = a.roasMonth; mamt = ((a.purchase || {}).month || {}).amt; }
+  var title = '네이버 검색광고 ' + mn + (last ? ' 결과' : ' 현황');
+  if (mail) L.push('제목: [네이버 검색광고] ' + mn + ' 월간 보고', '', '안녕하세요. ' + (o.me || '') + '입니다.', title + ' 보고드립니다.' + (last ? '' : ' (' + Number(base.slice(8)) + '일 기준)'), '', '1. 성과 (' + md(mfrom) + '~' + md(mto) + ')');
+  else L.push(rpGreet(seed, o.now), title + ' 말씀드립니다.' + (last ? '' : ' (' + Number(base.slice(8)) + '일 기준)'), '', '네이버 검색광고 (' + md(mfrom) + '~' + md(mto) + ')');
+  L.push('- 광고비 : ' + (mexact ? rpWon(msp) : '약 ' + rpMan(msp)) + ' (일평균 ' + rpMan(msp / days) + ')');
+  if (mamt != null) L.push('- 구매완료 매출 : ' + rpWon(mamt));
+  if (mroas != null) L.push('- 효율 : ' + pct(mroas));
+  else { L.push('- 효율 : 최근 7일 ' + pct(a.roas7)); note.push('이번 달 누적 효율은 다음 수집부터 들어옵니다. 지금은 최근 7일 효율로 적었어요.'); }
+  if (!last && a.lastMonthAvg && mroas != null && a.roasLastMonth)
+    L.push('', '지난달 대비 일평균 광고비는 ' + rpChgWord(msp / days, a.lastMonthAvg) + ' 효율은 ' + pct(a.roasLastMonth) + ' → ' + pct(mroas) + '로 ' + rpRoasMove(mroas, a.roasLastMonth));
+  if (last) note.push('지난달 마감 보고에는 전전월 비교가 없습니다(원보드가 받는 숫자에 없어요).');
+  var madj = rpAdjust(a, o, mfrom, last ? mto : o.today); groups = madj.groups;
+  L.push('', head(2, '주요 조정'));
+  L = L.concat(madj.lines.length ? madj.lines : ['- (주요 조정 내용을 적어주세요)']);
+  L.push('', head(3, '제안드릴 내용'));
+  var hit = (a.budgetHits || [])[0];
+  if (!last && hit) L.push('- ' + rpShort(hit.name) + ' 캠페인은 일예산이 일찍 소진되는 날이 있어 예산 증액해도 될지 판단해서 말씀주시면 반영하겠습니다.');
+  if (mroas != null && mroas >= o.target * 1.3) L.push('- 효율이 기준 대비 높은편이라 예산을 조금 더 가져가는 방향도 괜찮으실까요?');
+  L.push('- (제안 내용을 적어주세요)', '');
+  if (mail) L.push('확인 후 궁금하신 부분 말씀주시면 답변드리겠습니다.', '감사합니다.'); else L.push('감사합니다!');
+  if (!mexact) note.push('지난달 광고비는 일평균으로 계산한 값이라 "약"으로 적었어요.');
+  return { text: L.join('\n'), groups: groups, ask: [], note: note };
+}
+
+/* ── 보고문 만들기 창 ── */
+function adReport(i) {
+  var a = AD.list[i], base = AD.baseDate || B.today;
+  // 알리미가 가져온 변경이력이 있으면 그걸로 시작(파일을 올리면 파일이 우선)
+  var auto = AD.hist && AD.hist.rows ? AD.hist.rows[a.customerId] : null;
+  RP = { i: i, type: 'day', fmt: 'kakao', month: Number(base.slice(8)) <= 7 ? 'last' : 'this', seed: 0, changes: auto || null, auto: !!auto, file: '', reasons: {}, target: (AD.targets || {})[a.customerId] || 400 };
+  adReportDraw();
+  // 창을 열 때마다 서버에서 새로 받아, 알리미가 방금 보낸 변경이력이 있으면 바로 반영(화면에 저장해 둔 예전 목록으로 만들지 않게)
+  var mine = RP;
+  net('adList').then(function (d) {
+    cput(ckey('adList'), 'adList', d);
+    var was = JSON.stringify([AD.hist && AD.hist.at, AD.memos]), now = JSON.stringify([d.hist && d.hist.at, d.memos]);
+    AD.hist = d.hist; AD.memos = d.memos; AD.watch = d.watch;
+    if (was === now || RP !== mine || $('modal').hidden || RP.file) return;
+    var el = $('rp_text'); if (el && RP.out && el.value !== RP.out.text) return;   // 이미 고쳐 쓰는 중이면 건드리지 않음
+    var rows = d.hist && d.hist.rows ? d.hist.rows[a.customerId] : null;
+    RP.changes = rows || null; RP.auto = !!rows; adReportDraw();
+  }).catch(function () {});
+}
+function adReportMake() {
+  var a = AD.list[RP.i];
+  return adReportText(a, { auto: RP.auto, type: RP.type, fmt: RP.fmt, month: RP.month, seed: RP.seed, target: RP.target, changes: RP.changes, reasons: RP.reasons,
+    memos: adMemos(a.customerId), today: B.today, base: AD.baseDate || B.today, now: new Date(), me: B.me.name });
+}
+function adReportDraw() {
+  var a = AD.list[RP.i], r = adReportMake(); RP.out = r;
+  var chip = function (on, js, label) { return '<button class="chip' + (on ? ' on' : '') + '" onclick="' + js + ';adReportDraw()">' + label + '</button>'; };
+  var h = '<h3>보고문 만들기 · ' + esc(a.name) + '</h3>'
+    + '<div class="chips" style="margin:12px 0 8px">' + chip(RP.type === 'day', "RP.type='day'", '당일 카톡') + chip(RP.type === 'week', "RP.type='week'", '주간') + chip(RP.type === 'month', "RP.type='month'", '월간') + '</div>';
+  if (RP.type !== 'day') h += '<div class="chips" style="margin-bottom:8px">' + chip(RP.fmt === 'kakao', "RP.fmt='kakao'", '카톡용') + chip(RP.fmt === 'mail', "RP.fmt='mail'", '메일용')
+    + (RP.type === 'month' ? '<span style="width:8px"></span>' + chip(RP.month === 'this', "RP.month='this'", '이번 달 누적') + chip(RP.month === 'last', "RP.month='last'", '지난달 마감') : '') + '</div>';
+  h += '<div class="rp-opt"><label class="btn sm" for="rp_file">변경이력 엑셀 올리기 (선택)</label><input type="file" id="rp_file" accept=".xlsx,.xlsm,.xls,.csv,.txt" onchange="adReportFile(this)" style="position:absolute;opacity:0;width:1px;height:1px">'
+    + '<span class="small muted">' + (RP.changes ? (RP.auto ? '알리미가 가져온 변경이력 · ' + esc(String(AD.hist.at).slice(5)) + ' 기준 · 최근 7일' : esc(RP.file)) + ' · 변경 ' + RP.changes.length + '건' + (RP.type === 'day' && r.day && RP.changes.length ? ' 중 ' + esc(md(r.day)) + ' ' + r.used + '건 사용' : '')
+      : ((AD.watch || {})[a.customerId] ? '알리미가 아직 이 계정을 읽지 않았어요(광고센터를 열어 두면 15분 안에, 또는 알리미에서 지금 가져오기). ' : "목록에서 '변경이력 자동 읽기'를 체크하면 알리미가 가져옵니다. ") + '파일을 직접 올려도 돼요(이 PC에서만 읽음).') + '</span>'
+    + '<span class="rp-target small">기준 효율 <input type="number" id="rp_target" value="' + RP.target + '" min="50" max="5000" step="50" onchange="adTarget(this.value)" aria-label="기준 효율"> %</span></div>';
+  if (r.ask.length) h += '<div class="rp-ask"><b>이유를 숫자로 알 수 없는 조정 ' + r.ask.length + '건</b><span class="small muted"> · 짧게 적으면 문장에 들어갑니다(비워두면 이유 없이 작성)</span>'
+    + r.ask.map(function (g) { return '<div class="row" style="margin-top:6px;flex-wrap:nowrap"><span class="small" style="flex:0 1 46%;min-width:0">' + esc(rpShort(g.campaign)) + ' · ' + esc(g.what) + '</span><input type="text" placeholder="예: 시즌 종료 대비" data-k="' + esc(g.key) + '" onchange="RP.reasons[this.dataset.k]=this.value.trim();adReportDraw()"></div>'; }).join('') + '</div>';
+  h += '<textarea id="rp_text" rows="15" style="margin-top:10px;font-size:14px;line-height:1.55" aria-label="보고문">' + esc(r.text) + '</textarea>';
+  var notes = r.note.slice();
+  if (/- \(/.test(r.text)) notes.push('괄호 ( ) 자리는 직접 채워서 보내주세요.');
+  if (adMemos(a.customerId).length) notes.push('메모는 적은 그대로 들어갑니다. 보내기 전에 말투만 다듬어 주세요.');
+  if (r.groups.some(function (g) { return g.basis === '캠페인 숫자'; })) notes.push('이유는 캠페인 단위 숫자로 추정한 것입니다. 실제 이유와 다르면 고쳐 주세요.');
+  if (r.groups.some(function (g) { return g.basis === '기본 문구'; })) notes.push('숫자로 설명이 안 되는 입찰가 조정은 기본 이유(낮춤 = 효율 하락, 올림 = 매출 상승 테스트)로 적었어요. 다르면 고쳐 주세요.');
+  if (notes.length) h += '<ul class="small muted" style="margin:8px 0 0 18px">' + notes.map(function (n) { return '<li>' + esc(n) + '</li>'; }).join('') + '</ul>';
+  if (r.groups.length) h += fold('근거표', '조정 ' + r.groups.length + '묶음', '<div class="scroll"><table class="tbl"><tr><th>캠페인</th><th>대상</th><th>변경</th><th>건수</th><th>7일 일평균</th><th>7일 효율</th><th>지난달 효율</th><th>이유</th><th>근거</th></tr>'
+    + r.groups.map(function (g) { var c = g.camp || {}; return '<tr><td>' + esc(g.campaign) + '</td><td>' + esc(g.target) + '</td><td>' + esc(g.action) + '</td><td>' + g.n + '</td><td>' + (g.camp ? won(c.avg7) : '-') + '</td><td>' + (g.camp ? pct(c.roas7) : '-') + '</td><td>' + (g.camp ? pct(c.roasLM) : '-') + '</td><td>' + esc(g.reason || '확인 필요') + '</td><td>' + esc(g.basis) + '</td></tr>'; }).join('') + '</table></div>');
+  h += '<div class="actions"><button class="btn ghost" onclick="closeModal()">닫기</button>'
+    + (RP.type === 'day' && r.groups.length ? '<button class="btn" onclick="adChangeMemo()">조정 내용 메모로 남기기</button>' : '')
+    + '<button class="btn" onclick="RP.seed++;adReportDraw()">다른 표현으로</button><button class="btn pri" onclick="adCopy()">복사</button></div>';
+  openModal(h, true);
+}
+function adReportFile(inp) {
+  var f = inp.files && inp.files[0]; if (!f) return;
+  var fr = new FileReader();
+  fr.onload = function () {
+    try { RP.changes = chRead(fr.result, f.name); RP.file = f.name; RP.auto = false; RP.reasons = {}; if (!RP.changes.length) toast('변경 내역이 비어 있어요', true); adReportDraw(); } catch (e) { fail(e); }
+  };
+  fr.onerror = function () { fail(new Error('파일을 읽지 못했어요.')); };
+  fr.readAsArrayBuffer(f);
+}
+function adTarget(v) {
+  v = Math.round(Number(v)); var a = AD.list[RP.i];
+  if (!(v >= 50 && v <= 5000)) return toast('기준 효율은 50~5000 사이로 적어주세요', true);
+  RP.target = v; AD.targets = AD.targets || {}; AD.targets[a.customerId] = v; adReportDraw();
+  call('adMemoSave', { cid: a.customerId, name: a.name, kind: '기준효율', text: v }).catch(fail);
+}
+function adCopy() {
+  var el = $('rp_text'), t = el.value, done = function () { toast(/- \(/.test(t) ? '복사했어요 · 괄호 ( ) 자리는 채워서 보내주세요' : '복사했어요'); };
+  var old = function () { el.select(); try { document.execCommand('copy'); done(); } catch (e) { toast('직접 선택해서 복사하세요', true); } };
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(done, old); else old();
+}
+/** 엑셀에서 읽은 그날 조정을 한 줄 메모('변경 요약')로 남김 → 주간·월간 보고에 자동으로 들어감 */
+function adChangeMemo() {
+  var a = AD.list[RP.i], r = RP.out, t = r.groups.map(function (g) { return rpShort(g.campaign) + ' ' + g.what; }).join(' / ').slice(0, 500);
+  call('adMemoSave', { cid: a.customerId, name: a.name, kind: '변경 요약', text: t, date: r.day }).then(function () {
+    toast('메모로 남겼어요 · 주간·월간 보고에 들어갑니다');
+    return call('adList');
+  }).then(function (d) { var list = AD.list, tg = AD.targets; AD = d; AD.list = list; AD.targets = tg; }).catch(fail);
+}
 
 start();
 </script>

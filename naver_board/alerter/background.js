@@ -3,7 +3,7 @@
 //  - 영업노트 다음 연락 시각이 되면 바로 알림 (누르면 그 가망건의 통화 결과 화면이 열림)
 //  - 새 공지는 바로, 확인 안 한 공지는 1시간마다 다시 알림 (확인할 때까지 닫히지 않는 알림)
 //  - 오늘 할 일은 아침 알림 시각 이후 하루 한 번
-importScripts('mpai.js');
+importScripts('mpai.js', 'sahist.js');
 
 const POLL_MIN = 5;
 const REMIND_MS = 60 * 60 * 1000;
@@ -17,6 +17,7 @@ chrome.alarms.onAlarm.addListener((a) => { if (a.name === 'poll') poll(false); }
 chrome.runtime.onMessage.addListener((msg, _s, reply) => {
   if (msg && msg.type === 'poll') { poll(true).then(reply); return true; }
   if (msg && msg.type === 'sync') { runSync(msg.backfill).then(reply); return true; }
+  if (msg && msg.type === 'hist') { runHistory(true).then(reply); return true; }
   return false;
 });
 
@@ -92,6 +93,14 @@ async function poll(manual) {
       await chrome.storage.local.set({ syncDay: d.today });
       const r = await runSync(false);
       if (!r.ok) notify('sync', 'MP AI 매출을 가져오지 못했어요', r.error + '\n알리미 아이콘에서 다시 시도할 수 있어요.', false);
+    }
+  }
+  // 팀장 알리미: 광고센터 탭이 열려 있는 동안 변경이력을 15분마다 원보드로 보냄(광고 관리 보고문용). 탭이 없으면 아무것도 안 함
+  if (d.role === 'lead' && d.adHist) {
+    const { histTry } = await chrome.storage.local.get('histTry');
+    if (!histTry || Date.now() - histTry >= HIST_EVERY_MIN * 60000) {
+      await chrome.storage.local.set({ histTry: Date.now() });
+      await runHistory(false);
     }
   }
   return d;

@@ -14,7 +14,7 @@ const { chromium } = require('playwright');
   await p.waitForTimeout(12000);  // 미리 받기 끝날 때까지
   const pre = await p.evaluate(() => window.__NET.slice());
   // 탭 이동: 미리 받아 둔 탭은 바로 보여야 함
-  const tabs = ['task', 'perf', 'check', 'plan', 'notice'];
+  const tabs = ['perf', 'check', 'plan', 'notice'];
   const sw = {};
   for (const t of tabs) {
     const t0 = Date.now();

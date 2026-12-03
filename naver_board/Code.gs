@@ -6,6 +6,8 @@
  */
 
 const TZ = 'Asia/Seoul';
+/** 자동 배포기(naver_board/deployer)가 올릴 때 '커밋 · 시각'으로 바꿔 넣습니다. 화면 왼쪽 아래에 보입니다. 이 줄의 모양을 바꾸지 마세요. */
+const BUILD = 'dev';
 
 const SCHEMA = {
   '설정': ['키', '값', '설명'],
@@ -23,6 +25,7 @@ const SCHEMA = {
   '할일': ['id', '이메일', '분류', '제목', '메모', '반복', '반복값', '기한', '시간', '시작일', '상태', '작성일', '업체'],
   '할일완료': ['id', '할일id', '이메일', '날짜', '완료시각'],
   '이용기록': ['날짜', '이메일', '기록'],
+  '광고메모': ['id', '이메일', '계정', '계정명', '날짜', '분류', '내용', '작성시각'],
   '실적_일별': ['날짜', '담당자', '매체', '광고주ID', '광고주명', '매출', '출처'],
   '실적_월별': ['월', '담당자', '매체', '광고주ID', '광고주명', '매출', '출처'],
 };
@@ -34,8 +37,6 @@ const DEFAULT_SETTINGS = [
   ['VAT포함매체', '', 'MP AI가 공급가액을 주므로 보통 비워둡니다. 넣은 매체(이름 일부만 맞아도 적용)는 1.1로 나눠 저장'],
   ['제외계정', '', '실적에서 뺄 광고주ID (쉼표로 구분). 월간보고 제외 계정과 같게'],
   ['절반반영계정', '', 'MP AI 공유 비율과 별개로 50%만 반영할 광고주ID (쉼표로 구분). 보통 비워둡니다'],
-  ['GFA_SA기준', '10000', 'GFA 액션: 검색광고 최근 7일 하루 평균이 이 금액(원) 이상인데 GFA를 안 쓰는 광고주를 GFA 제안 대상으로 보여줌'],
-  ['GFA_연결', '', 'GFA 액션: 검색광고와 GFA 광고주명이 달라 짝이 안 맞을 때 "검색광고 이름=GFA 이름" 을 쉼표로 이어 적기'],
   ['인트라넷보충매체', '11번가,카카오,에이블리', 'MP AI에 아직 없는 매체만 인트라넷에서 보충. MP AI에 들어오기 시작하면 여기서 지우세요(겹치는 기간은 자동으로 MP AI 우선)'],
   ['수집토큰', '', '인트라넷 보충 수집기(GitHub Actions)가 보낼 때 쓰는 비밀 문자열. BOARD_TOKEN 과 같은 값'],
   ['마지막인트라넷수집', '', '자동으로 기록됩니다'],
@@ -65,13 +66,13 @@ const GOAL_CATEGORIES = ['광고매출', '계정 맵핑', '신규 계약', '영�
 const EVENT_TYPES = ['팀', '개인', '미팅', '프로모션'];
 const GUIDE_SECTIONS = ['맵핑 방법', '세팅 방법', '문의 경로'];
 
-/** 탭 목록. lead: true 는 팀장에게만 보입니다. 팀장 전용 탭은 여기에 한 줄 추가하면 됩니다. */
+/** 탭 목록. lead: true 는 팀장에게만 보입니다. 팀장 전용 탭은 여기에 한 줄 추가하면 됩니다.
+ *  pilot: true 는 시험 운영 중이라 우선 팀장에게만 보이는 탭(메뉴 자리는 일반 탭과 같음). 팀원에게 열 때는 pilot 만 지웁니다. */
 const TABS = [
   { id: 'perf', name: '계정별 실적' },
   { id: 'check', name: '오늘 점검' },
+  { id: 'ad', name: '광고 관리', pilot: true },
   { id: 'plan', name: '개인별 액션플랜' },
-  { id: 'sales', name: '영업노트' },
-  { id: 'task', name: '할일' },
   { id: 'notice', name: '공지사항' },
   { id: 'solution', name: '솔루션' },
   { id: 'guide', name: '매체별 가이드' },
@@ -79,12 +80,17 @@ const TABS = [
   { id: 'admin', name: '팀 현황', lead: true },
 ];
 
+/** 뺀 기능(사용자 지시 2026-12-01: 할일·영업노트는 쓰지 않고 자원만 든다). true 면 탭이 없고, 관련 시트·영업노트_DB 를 읽지 않습니다.
+ *  되살리려면 false 로 바꾸고 TABS 에 { id: 'sales', name: '영업노트' }, { id: 'task', name: '할일' } 을 다시 넣습니다. */
+const OFF = { sales: true, task: true };
+
 /* ───────────────────────── 웹 앱 진입점 ───────────────────────── */
 
 function doGet(e) {
   MEMO_ = {};
   const p = (e && e.parameter) || {};
   if (p.api === 'alerts') return json_(alerts_(p.code || ''));
+  if (p.api === 'adAccounts') return json_(adAccounts_(p.code || ''));
   if (p.api === 'saPrev') {
     const tk = settings_()['수집토큰'];
     if (!tk || p.token !== tk) return json_({ ok: false, error: 'token' });
@@ -138,6 +144,12 @@ function doPost(e) {
       if (body.daily || body.monthly) PropertiesService.getScriptProperties().setProperty('SALES_VER', String(Date.now()));
       if (body.schedules && viaToken) out.schedules = replaceIntraEvents_(body.schedules);
       if (body.mediaNotices && lead) out.mediaNotices = upsertMediaNotices_(body.mediaNotices);
+      if (body.saHist && lead) {
+        // 팀장 알리미가 광고센터에서 읽은 변경이력(최근 7일). 광고 관리 보고문에서만 씁니다
+        blobWrite_('sahist', JSON.stringify({ at: now_(), email: lead.email, from: body.saHist.from, to: body.saHist.to, accounts: body.saHist.accounts || {} }));
+        out.saHist = Object.keys(body.saHist.accounts || {}).length;
+        return out;   // 매출 수집 시각('마지막수집')은 건드리지 않음
+      }
       if (body.sa && viaToken) {
         blobWrite_('sa', JSON.stringify(body.sa.data));
         if (body.sa.template) blobWrite_('sadash', String(body.sa.template));
@@ -561,8 +573,8 @@ const ACTIONS = {
     return {
       me: { email: me.email, name: me.name, role: me.role, manager: me.manager },
       members: mem.map(function (m) { return { email: m.email, name: m.name, role: m.role, manager: m.manager }; }),
-      tabs: TABS.filter(function (t) { return !t.lead || isLead_(me); }),
-      today: today_(),
+      tabs: TABS.filter(function (t) { return !(t.lead || t.pilot) || isLead_(me); }),
+      today: today_(), build: BUILD,
       options: {
         noticeTypes: NOTICE_TYPES, goalPeriods: GOAL_PERIODS, goalCategories: GOAL_CATEGORIES,
         eventTypes: EVENT_TYPES, guideSections: GUIDE_SECTIONS,
@@ -930,7 +942,7 @@ const ACTIONS = {
     const checks = rows_('일일체크');
     const kp = PropertiesService.getScriptProperties();
     return {
-      month: month, kick: { token: !!ghToken_(), last: kp.getProperty('KICK_LAST') || '', exp: kp.getProperty('GH_EXP') || '', upd: kp.getProperty('UPD_LAST') || '', updOn: kp.getProperty('UPD_ON') === '1' },
+      month: month, kick: { token: !!settings_()['깃허브토큰'], last: kp.getProperty('KICK_LAST') || '' },
       members: members_().map(function (m) {
         const mc = checks.filter(function (c) { return low_(c['이메일']) === m.email && monthOf_(c['날짜']) === month; });
         const ok = mc.filter(function (c) { return c['결과'] === '달성'; }).length;
@@ -975,7 +987,7 @@ const ACTIONS = {
       member: { name: member.name, email: member.email, manager: member.manager },
       month: month, generatedAt: now_(), goals: goalRows, checks: monthChecks, sales: sales,
       salesNote: salesSummary_(email, from, asOf), calls: calls,
-      tasks: taskRate_(rows_('할일'), rows_('할일완료'), email, from, asOf),
+      tasks: OFF.task ? taskRate_([], [], email, from, asOf) : taskRate_(rows_('할일'), rows_('할일완료'), email, from, asOf),
       usage: usageSummary_(usageRows_(from, asOf)[email]), noticeDelay: noticeDelay_(email, member.name, month),
       workdays: workdays_(from, asOf),
     };
@@ -1171,66 +1183,6 @@ function salesRows_(managers) {
     monthly: clean(rows_('실적_월별'), '월', 7).filter(pick).map(function (r) { return conv(r, '월', 7, 'month'); }),
     migrated: Object.keys(migrated),
   };
-}
-
-/** 광고주명 짝 맞추기용: (주)·주식회사·공백·특수문자 빼고 소문자 */
-function bizKey_(n) {
-  return String(n || '').toLowerCase().replace(/\(주\)|㈜|주식회사|유한회사|농업회사법인|\(유\)/g, '').replace(/[^0-9a-z가-힣]/g, '');
-}
-
-function gfaActions_(me, p) {
-  const data = salesRows_(managersFor_(me, p));
-  const s = settings_();
-  const saMin = num_(s['GFA_SA기준']) || 10000;
-  const link = {};
-  list_(s['GFA_연결']).forEach(function (pair) { const x = pair.split('='); if (x.length === 2) link[bizKey_(x[0])] = bizKey_(x[1]); });
-  const isG = function (m) { return /gfa/i.test(m); }, isS = function (m) { return mediaKey_(m) === '네이버'; };
-  // 기준일: GFA·검색광고 MP AI 데이터가 들어온 마지막 날
-  const latest = data.daily.reduce(function (m, r) { return (isG(r.media) || isS(r.media)) && r.src !== '인트라넷' && r.date > m ? r.date : m; }, '');
-  if (!latest) return { empty: true };
-  const cm = monthOf_(latest), pm = addMonths_(cm, -1);
-  const d3 = addDays_(latest, -2), d10 = addDays_(latest, -9);
-  const who = {};
-  members_().forEach(function (m) { ids_(m).forEach(function (k) { who[low_(k)] = m.name; }); });
-  const acc = {};
-  const get = function (r) {
-    const k = r.media + '|' + r.id;
-    return acc[k] = acc[k] || { media: r.media, id: r.id, name: r.name, owner: who[low_(r.mgr)] || r.mgr, last3: 0, prev7: 0, mtd: 0, prevMonth: 0, lastDay: '' };
-  };
-  data.daily.forEach(function (r) {
-    if (!isG(r.media) && !isS(r.media)) return;
-    const a = get(r);
-    if (r.date > latest) return;
-    if (r.date >= d3) a.last3 += r.amt / 3;
-    else if (r.date >= d10) a.prev7 += r.amt / 7;
-    if (monthOf_(r.date) === cm) a.mtd += r.amt;
-    if (monthOf_(r.date) === pm) a.prevMonth += r.amt;
-    if (r.amt > 0 && r.date > a.lastDay) a.lastDay = r.date;
-  });
-  // 지난달은 월별 시트가 더 정확(일별이 비어 있을 수 있음)
-  const pmBy = {};
-  data.monthly.forEach(function (r) { if (r.month === pm && (isG(r.media) || isS(r.media))) { get(r); pmBy[r.media + '|' + r.id] = (pmBy[r.media + '|' + r.id] || 0) + r.amt; } });
-  Object.keys(pmBy).forEach(function (k) { acc[k].prevMonth = Math.max(acc[k].prevMonth, pmBy[k]); });
-  const all = Object.keys(acc).map(function (k) { const a = acc[k]; a.last3 = Math.round(a.last3); a.prev7 = Math.round(a.prev7); return a; });
-  const gfa = all.filter(function (a) { return isG(a.media); }), sa = all.filter(function (a) { return isS(a.media); });
-  const gfaLive = {};
-  gfa.forEach(function (a) { if (a.mtd > 0 || a.prevMonth > 0) gfaLive[bizKey_(a.name)] = true; });
-  const out = { latest: latest, month: cm, prevMonth: pm, saMin: saMin, propose: [], dormant: [], down: [], up: [] };
-  sa.forEach(function (a) {
-    const k = bizKey_(a.name);
-    if (a.prev7 + a.last3 > 0 && (a.prev7 * 7 + a.last3 * 3) / 10 >= saMin && !gfaLive[link[k] || k]) out.propose.push(a);
-  });
-  gfa.forEach(function (a) {
-    if (a.prevMonth > 0 && a.mtd === 0) { a.kind = '휴면'; out.dormant.push(a); return; }
-    if (a.prev7 >= 5000 && a.last3 === 0) { a.kind = '중단'; out.down.push(a); return; }
-    if (a.prev7 >= 5000 && a.last3 < a.prev7 * 0.8) { a.kind = '감액'; out.down.push(a); return; }
-    if (a.prevMonth === 0 && a.mtd > 0) { a.kind = '라이브 전환'; out.up.push(a); return; }
-    if (a.last3 >= 5000 && a.last3 >= a.prev7 * 1.2) { a.kind = '증액'; out.up.push(a); }
-  });
-  const by = function (f) { return function (x, y) { return y[f] - x[f]; }; };
-  out.propose.sort(function (x, y) { return (y.prev7 + y.last3) - (x.prev7 + x.last3); });
-  out.dormant.sort(by('prevMonth')); out.down.sort(by('prev7')); out.up.sort(by('last3'));
-  return out;
 }
 
 /** 실적의 '담당자'는 MP AI 담당자 이메일(또는 예전 방식의 이름)이라 둘 다로 찾습니다 */
@@ -1509,6 +1461,7 @@ function alerts_(code) {
     out.talk = rows_('일일체크').filter(function (c) { return c['결과'] === '실패' && c['소통완료'] !== 'Y'; }).length;
     out.syncHour = num_(s['수집시각'] || 11);
     out.lastSync = s['마지막수집'] || '';
+    out.adHist = TABS.some(function (t) { return t.id === 'ad'; });   // 알리미가 광고센터 변경이력을 가져와도 되는지
   }
   return out;
 }
@@ -1552,6 +1505,7 @@ function noteDbId_() {
 
 /** 영업노트_DB 의 가망건·연락이력. 2분 동안 기억해서 매번 다른 시트를 열지 않습니다. */
 function noteDb_() {
+  if (OFF.sales) return { leads: [], logs: [], error: '' };
   if (MEMO_.__note) return MEMO_.__note;
   const cache = CacheService.getScriptCache();
   let txt = null;
@@ -1665,8 +1619,8 @@ function todayBundle_(m) {
   const calls = noteLeads_([m.email]).filter(function (l) { return l.due; }).map(function (l) {
     return { id: l.id, company: l.company, at: l.next, memo: short_(l.memo, 60), phone: l.phone, grade: l.grade, overdue: l.overdue };
   }).sort(function (a, b) { return a.at < b.at ? -1 : 1; });
-  const done = rows_('할일완료');
-  const tasks = rows_('할일').filter(function (t) { return low_(t['이메일']) === m.email; })
+  const done = OFF.task ? [] : rows_('할일완료');
+  const tasks = OFF.task ? [] : rows_('할일').filter(function (t) { return low_(t['이메일']) === m.email; })
     .map(function (t) { return taskView_(t, done, day); })
     .filter(function (t) { return t.today && !t.done && !t.archived; });
   return { calls: calls, tasks: tasks, goals: todo_(m) };
@@ -1675,7 +1629,7 @@ function todayBundle_(m) {
 /* ── 이용 기록: 스크립트 저장소에 하루치를 모았다가, 다음 날 첫 요청 때 '이용기록' 시트에 한 번에 씀 ── */
 const USAGE_TAB_ = {
   bootstrap: '접속', perf: '실적', goalList: '액션플랜', leadList: '영업노트', taskList: '할일', noticeList: '공지', solutions: '솔루션',
-  guideList: '가이드', calendar: '캘린더', teamStats: '팀현황',
+  guideList: '가이드', calendar: '캘린더', teamStats: '팀현황', adList: '광고관리',
 };
 
 function useMark_(email, key) {
@@ -1776,56 +1730,6 @@ function salesSummary_(email, from, to) {
 
 const SALES_ACTIONS = {
   /** 영업노트_DB 의 내 가망건(팀장은 전체·팀원 선택). 저장·수정은 기존 영업노트 앱에서 합니다. */
-  /** 팀장: 지금 업데이트 확인·적용(자동 업데이트 첫 연결과 문제 확인용) */
-  updateSave: function (me) {
-    needLead_(me);
-    try { return selfUpdate_(true); } catch (e) {
-      const msg = String(e && e.message || e).slice(0, 200);
-      PropertiesService.getScriptProperties().setProperty('UPD_LAST', now_() + ' 실패: ' + msg);
-      return { ok: false, msg: msg };
-    }
-  },
-
-  /** 팀장: 팀원 추가(이미 있으면 이름·담당자명만 고치고 다시 사용) */
-  memberSave: function (me, p) {
-    needLead_(me);
-    const email = low_(p.email).trim(), name = text_(p.name, 30);
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Error('이메일을 정확히 입력하세요.');
-    if (!name) throw new Error('이름을 입력하세요.');
-    const rec = { '이름': name, '역할': p.role === '팀장' ? '팀장' : '팀원', '담당자명': text_(p.manager, 30) || name, '사용': 'Y' };
-    return locked_(function () {
-      const all = rows_('팀원');
-      if (all.some(function (r) { return low_(r['이메일']) === email; })) { update_('팀원', '이메일', all.filter(function (r) { return low_(r['이메일']) === email; })[0]['이메일'], rec); return 'updated'; }
-      rec['이메일'] = email;
-      insert_('팀원', rec);
-      return 'added';
-    });
-  },
-
-  /** 팀장: 명단에서 빼기(줄은 남기고 사용 N — 지난 기록 보존) */
-  memberDelete: function (me, p) {
-    needLead_(me);
-    const email = low_(p.email);
-    if (email === me.email) throw new Error('본인은 뺄 수 없습니다.');
-    return locked_(function () {
-      const r = rows_('팀원').filter(function (x) { return low_(x['이메일']) === email; })[0];
-      if (r) update_('팀원', '이메일', r['이메일'], { '사용': 'N' });
-      return true;
-    });
-  },
-
-  /** 팀장: 영업노트 앱은 쓰는데 원보드 명단에 없는 사람(팀원 추가 창의 추천) */
-  memberHints: function (me) {
-    needLead_(me);
-    const have = {}, out = {};
-    rows_('팀원').forEach(function (r) { if (r['사용'] !== 'N') have[low_(r['이메일'])] = 1; });
-    noteDb_().leads.forEach(function (r) { const e = low_(r['영업자이메일']); if (e && !have[e]) out[e] = String(r['영업자'] || ''); });
-    return Object.keys(out).map(function (e) { return { email: e, name: out[e] }; });
-  },
-
-  /** 오늘 점검 'GFA 액션': MP AI 매출(네이버·네이버GFA)로 팀원이 할 일을 고름. 새 수집 없음 */
-  gfaActions: function (me, p) { return gfaActions_(me, p); },
-
   leadList: function (me, p) {
     const emails = scopeEmails_(me, p.email);
     const db = noteDb_();
@@ -1944,7 +1848,7 @@ const SALES_ACTIONS = {
     const month = /^\d{4}-\d{2}$/.test(p.month || '') ? p.month : monthOf_(today_());
     const from = month + '-01', to = monthEnd_(month) < today_() ? monthEnd_(month) : today_();
     const use = usageRows_(from, to);
-    const tasks = rows_('할일'), done = rows_('할일완료');
+    const tasks = OFF.task ? [] : rows_('할일'), done = OFF.task ? [] : rows_('할일완료');
     const workdays = workdays_(from, to);
     return {
       month: month, workdays: workdays,
@@ -2016,6 +1920,129 @@ ACTIONS.checkView = function (me, p) {
   return { empty: false, template: tpl, data: data, intra: intraOut, updatedAt: settings_()['마지막SA수집'] || '' };
 };
 USAGE_TAB_.checkView = '오늘점검';
+
+
+/* ───────────────────────── 광고 관리 (내 담당 네이버 검색광고: 점검 + 메모 + 보고문) ─────────────────────────
+ * 원보드는 광고를 바꾸지 않습니다. 매일 받는 SA 점검 결과(blob 'sa')에서 내 담당 계정만 골라 보여주고,
+ * 한 줄 메모(왜 바꿨는지·통화·다음 계획)를 '광고메모' 시트에 남깁니다. 보고문은 화면(브라우저)에서 만듭니다.
+ * 변경이력 엑셀은 화면에서만 읽고 서버·시트로 올리지 않습니다.
+ */
+const AD_MEMO_KINDS = ['조정 이유', '통화', '다음 계획', '변경 요약'];
+const AD_FIELDS = ['customerId', 'adAccountNo', 'name', 'alerts', 'yesterday', 'avg7', 'last7Avg', 'monthAvg', 'monthSpend',
+  'lastMonthAvg', 'roas7', 'roas14', 'roasLastMonth', 'roasMonth', 'last7Spend', 'last14Spend', 'lastMonthSpend', 'purchase', 'campaignPerf', 'budgetHits',
+  'bizmoney', 'lastEdit', 'lastEditWhat', 'daysSinceEdit'];
+
+/** 시험 운영: 우선 팀장만. 팀원에게 열 때는 TABS 의 pilot 과 이 줄만 지우면 됩니다(계정은 항상 본인 담당만). */
+function adAllowed_(me) { if (TABS.some(function (t) { return t.id === 'ad' && t.pilot; })) needLead_(me); }
+
+function adMemoRows_() {
+  // 시트가 아직 없으면(메모를 한 번도 안 씀) 읽지 않습니다. 처음 저장할 때 sheet_() 가 만듭니다.
+  return SpreadsheetApp.getActive().getSheetByName('광고메모') ? rows_('광고메모') : [];
+}
+
+/** 내 담당 계정(SA 점검 결과 기준) */
+function adMine_(me) {
+  const names = [me.manager, me.name].filter(String);
+  const raw = blobRead_('sa');
+  const data = raw ? JSON.parse(raw) : null;
+  const accs = ((data && data.accounts) || []).filter(function (a) {
+    return (a.owners || []).some(function (o) { return names.indexOf(o) >= 0; });
+  });
+  return { data: data, names: names, accounts: accs };
+}
+function adVia_(a, names) {
+  // 관리계정을 거쳐 여는 계정: 내 권한이 있는 관리계정 번호를 우선(일일점검 팀원별 화면과 같은 규칙)
+  return names.map(function (n) { return (a.memberAccess || {})[n]; }).filter(Boolean)[0] || a.accessManagerAccountNo || '';
+}
+/** 알리미가 변경이력을 조회할 계정 목록(번호만, 이름은 안 보냄). 팀장 연결 코드로만 */
+function adAccounts_(code) {
+  const m = code && code.length >= 16 ? members_().find(function (x) { return x.code && x.code === code; }) : null;
+  if (!m || m.role !== 'lead') return { ok: false, error: '팀장 알리미 연결 코드가 맞지 않습니다.' };
+  const mine = adMine_(m);
+  // 원보드 광고 관리에서 '변경이력 읽기'를 체크한 계정만
+  const on = {};
+  adMemoRows_().forEach(function (r) { if (low_(r['이메일']) === m.email && r['분류'] === '변경이력읽기') on[String(r['계정'])] = 1; });
+  return { ok: true, accounts: mine.accounts.filter(function (a) { return on[String(a.customerId)]; })
+    .map(function (a) { return { cid: String(a.customerId), mgr: String(adVia_(a, mine.names)) }; }) };
+}
+
+ACTIONS.adList = function (me) {
+  adAllowed_(me);
+  const got = adMine_(me), names = got.names, data = got.data;
+  const mine = got.accounts.map(function (a) {
+    const o = {};
+    AD_FIELDS.forEach(function (k) { if (a[k] !== undefined && a[k] !== null) o[k] = a[k]; });
+    o.accessManagerAccountNo = adVia_(a, names);
+    return o;
+  });
+  const since = addDays_(today_(), -62);
+  const memos = [], targets = {}, watch = {};
+  adMemoRows_().forEach(function (r) {
+    if (low_(r['이메일']) !== me.email) return;
+    if (r['분류'] === '변경이력읽기') { watch[r['계정']] = 1; return; }
+    if (r['분류'] === '기준효율') { targets[r['계정']] = num_(r['내용']); return; }
+    if (String(r['날짜']) >= since) memos.push({ id: r.id, cid: String(r['계정']), date: String(r['날짜']), kind: r['분류'], text: String(r['내용']) });
+  });
+  memos.sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; });
+  // 알리미가 가져온 변경이력(최근 7일): 내 계정 것만
+  let hist = null;
+  try {
+    const h = JSON.parse(blobRead_('sahist') || 'null');
+    if (h && h.email === me.email) {
+      hist = { at: h.at, from: h.from, to: h.to, rows: {} };
+      mine.forEach(function (a) { if (h.accounts[a.customerId]) hist.rows[a.customerId] = h.accounts[a.customerId]; });
+    }
+  } catch (e) { hist = null; }
+  return { empty: !data, baseDate: data ? data.baseDate || '' : '', accounts: mine, memos: memos, targets: targets, kinds: AD_MEMO_KINDS.slice(0, 3), hist: hist, watch: watch };
+};
+
+/** 메모 한 줄 저장. kind '기준효율' 은 계정마다 한 줄만 두고 값을 바꿉니다. */
+ACTIONS.adMemoSave = function (me, p) {
+  adAllowed_(me);
+  const cid = text_(p.cid, 40), kind = text_(p.kind, 20);
+  if (!cid) throw new Error('계정을 찾을 수 없습니다.');
+  if (kind === '기준효율') {
+    const v = Math.round(num_(p.text));
+    if (!(v >= 50 && v <= 5000)) throw new Error('기준 효율은 50~5000 사이 숫자(%)로 적어주세요.');
+    return locked_(function () {
+      const old = adMemoRows_().find(function (r) { return low_(r['이메일']) === me.email && String(r['계정']) === cid && r['분류'] === '기준효율'; });
+      if (old) update_('광고메모', 'id', old.id, { '내용': String(v), '작성시각': now_() });
+      else insert_('광고메모', { id: uid_(), '이메일': me.email, '계정': cid, '계정명': text_(p.name, 100), '날짜': today_(), '분류': '기준효율', '내용': String(v), '작성시각': now_() });
+      return v;
+    });
+  }
+  if (AD_MEMO_KINDS.indexOf(kind) < 0) throw new Error('메모 분류를 확인해주세요.');
+  const body = text_(p.text, 500);
+  if (!body) throw new Error('메모 내용을 적어주세요.');
+  const date = isDate_(p.date) ? p.date : today_();
+  const id = uid_();
+  return locked_(function () {
+    insert_('광고메모', { id: id, '이메일': me.email, '계정': cid, '계정명': text_(p.name, 100), '날짜': date, '분류': kind, '내용': body, '작성시각': now_() });
+    return id;
+  });
+};
+
+/** 계정별 '변경이력 읽기' 켜기·끄기. 켠 계정만 알리미가 광고센터에서 변경이력을 읽습니다(계정당 한 줄). */
+ACTIONS.adWatchSave = function (me, p) {
+  adAllowed_(me);
+  const cid = text_(p.cid, 40);
+  if (!cid) throw new Error('계정을 찾을 수 없습니다.');
+  return locked_(function () {
+    const has = adMemoRows_().some(function (r) { return low_(r['이메일']) === me.email && String(r['계정']) === cid && r['분류'] === '변경이력읽기'; });
+    if (p.on && !has) insert_('광고메모', { id: uid_(), '이메일': me.email, '계정': cid, '계정명': text_(p.name, 100), '날짜': today_(), '분류': '변경이력읽기', '내용': 'Y', '작성시각': now_() });
+    if (!p.on && has) remove_('광고메모', function (r) { return low_(r['이메일']) === me.email && String(r['계정']) === cid && r['분류'] === '변경이력읽기'; });
+    return !!p.on;
+  });
+};
+
+ACTIONS.adMemoDelete = function (me, p) {
+  adAllowed_(me);
+  return locked_(function () {
+    const n = remove_('광고메모', function (r) { return String(r.id) === String(p.id) && low_(r['이메일']) === me.email; });
+    if (!n) throw new Error('본인이 쓴 메모만 지울 수 있습니다.');
+    return n;
+  });
+};
 
 
 /* ───────────────────────── 가이드 초안 ───────────────────────── */
@@ -2158,11 +2185,9 @@ function kickRunner() {
   const em = low_(Session.getActiveUser().getEmail());
   if (em && !members_().some(function (m) { return m.email === em && m.role === 'lead'; })) return;
   const s = settings_();
+  if (!s['깃허브토큰']) return;
   const props = PropertiesService.getScriptProperties();
   const day = today_(), hm = now_().slice(11), w = dt_(day).getUTCDay();
-  try { watch_(props, day, hm, w); } catch (e) { /* 알림 실패가 수집 요청을 막지 않게 */ }
-  if (!ghToken_()) return;
-  try { if (props.getProperty('UPD_ON') === '1') selfUpdate_(false); } catch (e) { props.setProperty('UPD_LAST', now_() + ' 실패: ' + String(e && e.message || e).slice(0, 150)); }
   kickSlots_(s['자동실행']).forEach(function (k) {
     if (k.weekday && (w === 0 || w === 6)) return;
     const key = 'K|' + day + '|' + k.name + '|' + k.at;
@@ -2184,167 +2209,26 @@ function addMin_(hm, n) {
   return ('0' + Math.min(23, Math.floor(t / 60))).slice(-2) + ':' + ('0' + (t >= 1440 ? 59 : t % 60)).slice(-2);
 }
 
-/**
- * 깃허브 토큰 보관: 설정 탭 '깃허브토큰' 칸에 토큰을 적으면, 다음 예약 실행(10분 안)이나 팀 현황을 열 때
- * 스크립트 내부 저장소(ScriptProperties)로 옮기고 칸에는 안내 글만 남깁니다. 바꿀 때도 그 칸에 새 토큰을 붙여넣으면 됩니다.
- */
-function ghToken_() {
-  const props = PropertiesService.getScriptProperties();
-  const cell = String(settings_()['깃허브토큰'] || '').trim();
-  if (/^(github_pat_|ghp_)\S{20,}$/.test(cell)) {
-    props.setProperty('GH_TOKEN', cell);
-    props.deleteProperty('GH_EXP');
-    update_('설정', '키', '깃허브토큰', { '값': '(저장됨 · 바꾸려면 이 칸에 새 토큰 붙여넣기)' });
-    return cell;
-  }
-  return props.getProperty('GH_TOKEN') || '';
-}
-
-function ghRef_(repo) {
-  const props = PropertiesService.getScriptProperties();
-  let ref = props.getProperty('KICK_REF');
-  if (ref) return ref;
-  const info = gh_('/repos/' + repo);
-  if (info.getResponseCode() !== 200) throw new Error('저장소를 읽지 못함(' + info.getResponseCode() + ') — 토큰 권한을 확인하세요');
-  ref = JSON.parse(info.getContentText()).default_branch;
-  props.setProperty('KICK_REF', ref);
-  return ref;
-}
-
-/** GitHub API 호출. 응답에 실려 오는 토큰 만료일을 기억해 둡니다(만료 30일 전부터 경고) */
-function gh_(path, opt) {
-  const o = opt || {};
-  o.muteHttpExceptions = true;
-  o.headers = { Authorization: 'Bearer ' + ghToken_(), Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' };
-  const r = UrlFetchApp.fetch('https://api.github.com' + path, o);
-  try {
-    const h = r.getHeaders() || {};
-    Object.keys(h).forEach(function (k) {
-      if (k.toLowerCase() !== 'github-authentication-token-expiration') return;
-      const d = String(h[k]).slice(0, 10), props = PropertiesService.getScriptProperties();
-      if (isDate_(d) && props.getProperty('GH_EXP') !== d) props.setProperty('GH_EXP', d);
-    });
-  } catch (e) { /* 만료일은 참고용 */ }
-  return r;
-}
-
 /** GitHub 에 workflow_dispatch 요청 */
 function kick_(s, k) {
   const repo = s['깃허브저장소'] || 'tnsghd7439-jpg/-';
+  const head = { Authorization: 'Bearer ' + s['깃허브토큰'], Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' };
   try {
-    const body = { ref: ghRef_(repo) };
+    const props = PropertiesService.getScriptProperties();
+    let ref = props.getProperty('KICK_REF');
+    if (!ref) {
+      const info = UrlFetchApp.fetch('https://api.github.com/repos/' + repo, { headers: head, muteHttpExceptions: true });
+      if (info.getResponseCode() !== 200) return { ok: false, error: '저장소를 읽지 못함(' + info.getResponseCode() + ') — 토큰 권한을 확인하세요' };
+      ref = JSON.parse(info.getContentText()).default_branch;
+      props.setProperty('KICK_REF', ref);
+    }
+    const body = { ref: ref };
     if (k.wf === 'board-sa.yml') body.inputs = { notify: k.notify ? 'true' : 'false' };
-    const r = gh_('/repos/' + repo + '/actions/workflows/' + k.wf + '/dispatches', { method: 'post', contentType: 'application/json', payload: JSON.stringify(body) });
+    const r = UrlFetchApp.fetch('https://api.github.com/repos/' + repo + '/actions/workflows/' + k.wf + '/dispatches', {
+      method: 'post', contentType: 'application/json', headers: head, payload: JSON.stringify(body), muteHttpExceptions: true });
     if (r.getResponseCode() === 204) return { ok: true };
     return { ok: false, error: 'GitHub 응답 ' + r.getResponseCode() };
   } catch (e) {
     return { ok: false, error: String(e && e.message || e).slice(0, 120) };
-  }
-}
-
-/** MP AI 매출이 마지막으로 들어온 날(인트라넷 보충분 제외) */
-function mpLatest_() {
-  return rows_('실적_일별').reduce(function (m, r) {
-    const d = String(r['날짜']).slice(0, 10);
-    return String(r['출처']) !== '인트라넷' && d > m ? d : m;
-  }, '');
-}
-
-/**
- * 하루 한 번(평일 13시 이후) 팀장에게 메일: MP AI 매출이 어제 것까지 안 들어왔을 때, 깃허브 토큰 만료가 30일 안일 때.
- * 알리미가 꺼져 있어도 알 수 있게 메일로 보냅니다.
- */
-function watch_(props, day, hm, w) {
-  if (w === 0 || w === 6 || hm < '13:00' || props.getProperty('WATCH_DAY') === day) return;
-  props.setProperty('WATCH_DAY', day);
-  const msgs = [];
-  const mp = mpLatest_(), yest = addDays_(day, -1);
-  if (mp && mp < yest) msgs.push('· MP AI 매출이 ' + mp + ' 까지만 들어왔습니다(어제 ' + yest + ' 분이 없음).\n  팀장 PC 크롬에서 MP AI 로그인과 원보드 알리미를 확인하고, 알리미 아이콘 → "지금 가져오기"를 눌러 주세요.');
-  const exp = props.getProperty('GH_EXP');
-  if (exp) {
-    const left = Math.round((dt_(exp) - dt_(day)) / 864e5);
-    if (left <= 30) msgs.push('· 깃허브 토큰이 ' + exp + ' 에 만료됩니다(' + (left < 0 ? '이미 지남' : left + '일 남음') + '). 만료되면 정시 자동 수집이 멈춥니다.\n  새 토큰: https://github.com/settings/personal-access-tokens → 설정 탭 깃허브토큰 칸에 붙여넣기');
-  }
-  if (!msgs.length) return;
-  const to = Session.getEffectiveUser().getEmail();
-  if (to) MailApp.sendEmail(to, '[원보드] 확인이 필요합니다 (' + day + ')', msgs.join('\n\n') + '\n\n원보드: ' + (settings_()['보드주소'] || ''));
-}
-
-/**
- * 자동 업데이트: GitHub 기본 브랜치의 naver_board/Code.gs·Index.html 이 바뀌면(=PR을 합치면) 이 스크립트가 스스로
- * 새 코드를 받아 넣고, 새 버전을 만들어 활성 배포들을 그 버전으로 바꿉니다. 붙여넣기·배포를 손으로 하지 않아도 됩니다.
- * 필요: Apps Script API 켜기(script.google.com/home/usersettings) + appsscript.json 의 script.projects·script.deployments 권한.
- * 배포마다 접근 설정(실행 계정·접근 범위)이 다를 수 있어, 설정이 같은 배포끼리 묶어 그 설정을 넣은 버전을 따로 만듭니다.
- */
-function selfUpdate_(force) {
-  const props = PropertiesService.getScriptProperties();
-  const repo = settings_()['깃허브저장소'] || 'tnsghd7439-jpg/-';
-  const ref = ghRef_(repo);
-  const paths = { Code: 'naver_board/Code.gs', Index: 'naver_board/Index.html' };
-  const shas = Object.keys(paths).map(function (n) {
-    const r = gh_('/repos/' + repo + '/commits?sha=' + encodeURIComponent(ref) + '&path=' + paths[n] + '&per_page=1');
-    if (r.getResponseCode() !== 200) throw new Error('GitHub 변경 확인 실패(' + r.getResponseCode() + ')');
-    return JSON.parse(r.getContentText())[0].sha;
-  });
-  const key = shas.join('|');
-  const seen = props.getProperty('UPD_SEEN');
-  if (!seen && !force) { props.setProperty('UPD_SEEN', key); return { ok: true, msg: '지금 코드를 기준으로 잡았어요. 다음 변경부터 자동 적용됩니다.' }; }
-  if (seen === key && !force) return { ok: true, same: true, msg: '이미 최신입니다.' };
-  const fail = (props.getProperty('UPD_FAIL') || '').split('#');
-  if (!force && fail[0] === key && Number(fail[1]) >= 3) return { ok: false, msg: '같은 변경에서 3번 실패해 멈췄어요. 팀 현황의 "업데이트 확인"을 눌러 주세요.' };
-  try {
-    const src = {};
-    Object.keys(paths).forEach(function (n, i) {
-      const r = UrlFetchApp.fetch('https://raw.githubusercontent.com/' + repo + '/' + shas[i] + '/' + paths[n], { muteHttpExceptions: true });
-      if (r.getResponseCode() !== 200) throw new Error(paths[n] + ' 내려받기 실패(' + r.getResponseCode() + ')');
-      src[n] = r.getContentText('UTF-8');
-    });
-    // 엉뚱한 파일이 들어가 보드가 멈추지 않게 기본 확인
-    if (src.Code.length < 50000 || src.Code.indexOf('function doGet(') < 0 || src.Code.indexOf('function selfUpdate_(') < 0) throw new Error('Code.gs 내용이 이상해 적용하지 않았어요');
-    if (src.Index.length < 50000 || src.Index.indexOf('</html>') < 0) throw new Error('Index.html 내용이 이상해 적용하지 않았어요');
-    const base = 'https://script.googleapis.com/v1/projects/' + ScriptApp.getScriptId();
-    const api = function (path, method, body) {
-      const o = { method: method || 'get', muteHttpExceptions: true, headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() } };
-      if (body) { o.contentType = 'application/json'; o.payload = JSON.stringify(body); }
-      const r = UrlFetchApp.fetch(base + path, o), code = r.getResponseCode();
-      if (code === 403) throw new Error('Apps Script API 권한 없음(403) — API 켜기와 appsscript.json 권한을 확인하세요');
-      if (code < 200 || code > 299) throw new Error('Apps Script API ' + (method || 'get') + ' ' + path.split('?')[0] + ' 실패(' + code + '): ' + r.getContentText().slice(0, 120));
-      return JSON.parse(r.getContentText() || '{}');
-    };
-    const files = api('/content').files || [];
-    const mf = files.filter(function (f) { return f.name === 'appsscript'; })[0];
-    if (!mf || !files.some(function (f) { return f.name === 'Code'; }) || !files.some(function (f) { return f.name === 'Index'; })) throw new Error('편집기 파일 이름이 Code·Index·appsscript 가 아니에요');
-    const deps = (api('/deployments?pageSize=50').deployments || []).filter(function (d) {
-      return d.deploymentConfig && d.deploymentConfig.versionNumber && (d.entryPoints || []).some(function (e) { return e.webApp; });
-    });
-    if (!deps.length) throw new Error('활성 웹 앱 배포를 찾지 못했어요');
-    const groups = {};
-    deps.forEach(function (d) {
-      const c = d.entryPoints.filter(function (e) { return e.webApp; })[0].webApp.entryPointConfig || {};
-      const g = (c.executeAs || 'USER_DEPLOYING') + '|' + (c.access || 'DOMAIN');
-      (groups[g] = groups[g] || []).push(d);
-    });
-    const tag = shas.map(function (x) { return x.slice(0, 7); }).join('·');
-    Object.keys(groups).forEach(function (g) {
-      const manifest = JSON.parse(mf.source);
-      manifest.webapp = { executeAs: g.split('|')[0], access: g.split('|')[1] };
-      api('/content', 'put', { files: files.map(function (f) {
-        return { name: f.name, type: f.type, source: f.name === 'Code' ? src.Code : f.name === 'Index' ? src.Index : f.name === 'appsscript' ? JSON.stringify(manifest, null, 2) : f.source };
-      }) });
-      const v = api('/versions', 'post', { description: '자동 업데이트 ' + tag }).versionNumber;
-      groups[g].forEach(function (d) {
-        api('/deployments/' + d.deploymentId, 'put', { deploymentConfig: {
-          scriptId: ScriptApp.getScriptId(), versionNumber: v, manifestFileName: 'appsscript', description: d.deploymentConfig.description || '' } });
-      });
-    });
-    props.setProperty('UPD_SEEN', key);
-    props.setProperty('UPD_ON', '1');
-    props.deleteProperty('UPD_FAIL');
-    const msg = now_() + ' 적용 완료(' + tag + ', 배포 ' + deps.length + '개)';
-    props.setProperty('UPD_LAST', msg);
-    return { ok: true, msg: msg };
-  } catch (e) {
-    props.setProperty('UPD_FAIL', key + '#' + ((fail[0] === key ? Number(fail[1]) : 0) + 1));
-    throw e;
   }
 }
