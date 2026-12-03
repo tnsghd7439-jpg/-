@@ -6,6 +6,8 @@ const fs = require('fs'), path = require('path');
   const data = JSON.parse(fs.readFileSync(sa, 'utf8'));
   const tpl = fs.readFileSync(path.resolve(__dirname, '../../naver_dash/dashboard.html'), 'utf8');
   const owner = (data.accounts.find(a => a.owners && a.owners.length) || { owners: ['미지정'] }).owners[0];
+  // 팀원 본인 관리계정 번호(가짜 55555): 팀원 화면 바로가기는 이 번호로, 팀장 화면은 원래 번호로 열려야 한다
+  data.accounts.forEach(a => { if ((a.owners || []).includes(owner)) { a.accessManagerAccountNo = a.accessManagerAccountNo || '77001'; a.memberAccess = Object.assign({}, a.memberAccess, { [owner]: '55555' }); } });
   const b = await chromium.launch(); const log = [];
   for (const who of ['lead', 'a']) {
     const p = await b.newPage({ viewport: { width: 1280, height: 900 } });
@@ -32,6 +34,11 @@ const fs = require('fs'), path = require('path');
       const as = [...f.contentDocument.querySelectorAll('a[href*="ads.naver.com"]')].map(a => a.getAttribute('href'));
       return as.length + '개, 예: ' + (as[0] || '').replace(/ad-accounts\/\d+/, 'ad-accounts/…').replace(/=\d+/, '=…') + ' / 높이 ' + f.offsetHeight; });
     log.push(`[${who}] 광고센터 바로가기: ` + links);
+    const via = await p.evaluate(() => { const f = document.getElementById('saFrame'); if (!f) return [];
+      return [...new Set([...f.contentDocument.querySelectorAll('a[href*="ads.naver.com"]')].map(a => (a.getAttribute('href').match(/accessManagerAccountNo=(\d+)/) || [])[1] || '없음'))]; });
+    const okVia = who === 'a' ? (via.length === 1 && via[0] === '55555') : via.indexOf('55555') < 0;
+    log.push(`[${who}] 바로가기 관리계정 번호: ` + (okVia ? 'OK' : 'FAIL') + ' ' + JSON.stringify(via));
+    if (!okVia) process.exitCode = 1;
     await p.screenshot({ path: dir + `/c_${who}.png`, fullPage: true });
     await p.close();
   }

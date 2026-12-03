@@ -1896,9 +1896,15 @@ function blobRead_(key) {
 }
 
 /** 팀원 화면: 일일점검의 '팀원별 파일'과 같은 방식으로 그 팀원 계정만 남김 */
-function personalSa_(data, names) {
+function personalSa_(data, names, own) {
   const has = function (owners) { return (owners || []).some(function (o) { return names.indexOf(o) >= 0; }); };
-  const accs = (data.accounts || []).filter(function (a) { return has(a.owners); });
+  // 팀원 본인이 볼 때(own): 광고센터 바로가기는 그 팀원의 관리계정 번호로 열어야 한다(팀 공용 번호로는 '권한 없음')
+  const accs = (data.accounts || []).filter(function (a) { return has(a.owners); }).map(function (a) {
+    if (!own) return a;
+    const o = {}; Object.keys(a).forEach(function (k) { o[k] = a[k]; });
+    o.accessManagerAccountNo = adVia_(a, names);
+    return o;
+  });
   const me = names.find(function (n) { return accs.some(function (a) { return (a.owners || []).indexOf(n) >= 0; }); }) || names[0];
   const out = {};
   Object.keys(data).forEach(function (k) { out[k] = data[k]; });
@@ -1923,7 +1929,7 @@ ACTIONS.checkView = function (me, p) {
   const raw = blobRead_('sa'), tpl = blobRead_('sadash');
   if (!raw || !tpl) return { empty: true, intra: intraOut };
   let data = JSON.parse(raw);
-  if (names) data = personalSa_(data, names.filter(String));
+  if (names) data = personalSa_(data, names.filter(String), !isLead_(me));
   return { empty: false, template: tpl, data: data, intra: intraOut, updatedAt: settings_()['마지막SA수집'] || '' };
 };
 USAGE_TAB_.checkView = '오늘점검';
