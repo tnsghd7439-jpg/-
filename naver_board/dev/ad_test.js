@@ -160,6 +160,40 @@ const path = require('path');
   ok('창을 열면 방금 가져온 변경이력을 새로 받아 반영', !/알리미가 가져온/.test(first) && /알리미가 가져온 변경이력/.test(await p.textContent('.rp-opt')));
   await p.evaluate(() => closeModal());
 
+  // 변경 효과 추적: 수집기가 보낸 판정(dev/out/tracker.json = tracker_test.py 가 만든 가짜 결과) → 광고 관리 카드·원래 화면·보고문
+  const tj = require('fs').existsSync(dir + '/tracker.json') ? JSON.parse(require('fs').readFileSync(dir + '/tracker.json', 'utf8')) : null;
+  if (!tj) { ok('변경 효과 가짜 결과 있음(먼저 python3 naver_board/dev/tracker_test.py)', false); }
+  else {
+    const tpl = require('fs').readFileSync(require('path').resolve(__dirname, '../tracker/template.html'), 'utf8');
+    const tr = await p.evaluate(({ tj, tpl }) => {
+      const L = 'lead@mymp.co.kr', A = 'a@mymp.co.kr', tok = settings_()['수집토큰'], before = settings_()['마지막인트라넷수집'];
+      const post = (b) => JSON.parse(doPost({ postData: { contents: JSON.stringify(b) } }).text);
+      window.__USER = L; const lc = JSON.parse(api('alertCode', {})).data.code;
+      const viaLead = post({ code: lc, tracker: { data: tj, template: tpl } }), res = post({ token: tok, tracker: { data: tj, template: tpl } });
+      const q = JSON.parse(doGet({ parameter: { api: 'saTrack', token: tok } }).text), badq = JSON.parse(doGet({ parameter: { api: 'saTrack', token: 'x' } }).text);
+      window.__USER = L; MEMO_ = {}; window.__CALLS = 0; const d = JSON.parse(api('adList', {})).data; const reads = window.__CALLS;
+      const v = JSON.parse(api('adTrackView', {})).data; window.__USER = A; const mv = JSON.parse(api('adTrackView', {})).error; window.__USER = L;
+      const rows = (d.track && d.track.rows['3000001']) || [];
+      const a = d.accounts.find(x => x.customerId === '3000001'), done = rows.find(t => /성장|하락|보합/.test(t.verdict) && t.metric);
+      const base = { seed: 0, target: 400, changes: null, reasons: {}, memos: [], today: B.today, base: d.baseDate, now: new Date(B.today + 'T10:00:00'), me: '팀장', track: rows.map(t => Object.assign({}, t, { date: B.today })) };
+      return { viaLead: JSON.stringify(viaLead), res: JSON.stringify(res), q: q.ok && q.accounts.map(x => x.cid).sort().join(','), names: q.accounts.every(x => x.name), evKeys: Object.keys(q.events).join(','), badq: badq.error, kept: settings_()['마지막인트라넷수집'] === before,
+        reads, n: rows.length, keys: Object.keys(d.track.rows).join(','), verdicts: rows.map(t => t.verdict).join(','), view: !v.empty && v.data.accounts.length + '/' + v.data.actions.length + '/' + tj.actions.length, onlyMine: !v.empty && v.data.actions.every(x => x.customer_id === '3000001'), mv,
+        week: adReportText(a, Object.assign({}, base, { type: 'week', fmt: 'kakao' })).text, month: adReportText(a, Object.assign({}, base, { type: 'month', month: 'this', fmt: 'kakao' })).text, hasDone: !!done };
+    }, { tj, tpl });
+    ok('판정 결과 저장은 수집토큰으로만', /"tracker":\d+/.test(tr.res) && !/"tracker"/.test(tr.viaLead) && tr.kept, tr.res);
+    ok('수집기에 주는 목록 = 체크한 계정(이름 포함)·알리미 변경', tr.q === '3000001,3000002,3000003' && tr.names && tr.badq === 'token', tr.q + ' / 변경 ' + tr.evKeys);
+    ok('광고 관리에 내 계정 판정만 · 시트 읽기 그대로', tr.n > 0 && tr.keys === '3000001' && tr.reads <= 2, tr.n + '건 ' + tr.verdicts + ' / ' + tr.reads + '번');
+    ok('원래 화면은 내 계정만 · 팀원 막힘', tr.onlyMine && /팀장만/.test(tr.mv), tr.view);
+    ok('주간·월간 보고문에 조정 결과', tr.hasDone && /조정 결과\n- .*조정 후 \d+일간 하루 평균 (전환매출|클릭)이 /.test(tr.week) && /조정 결과\n- /.test(tr.month) && !/undefined|NaN|null/.test(tr.week + tr.month), (tr.week.match(/조정 결과\n(- .*)/) || ['', ''])[1].slice(0, 90));
+    await p.evaluate(() => { cclear(); go('ad'); }); await p.waitForTimeout(700);
+    ok('카드에 최근 조정 결과', await p.evaluate(() => document.querySelectorAll('.ad-trk .trk').length) > 0, await p.evaluate(() => (document.querySelector('.ad-trk .trk') || {}).textContent || ''));
+    await p.screenshot({ path: dir + '/ad_track_pc.png', fullPage: true });
+    await p.evaluate(() => adTrackOpen(AD.list.findIndex(a => a.customerId === '3000001'))); await p.waitForTimeout(1500);
+    ok('변경 효과 화면이 창에 뜸', await p.evaluate(() => { const f = document.getElementById('trkFrame'); return !!f && f.contentDocument.body.textContent.length > 200; }));
+    await p.screenshot({ path: dir + '/ad_track_view.png' });
+    await p.evaluate(() => closeModal());
+  }
+
   // 화면: 목록 → 메모 저장 → 보고문 창(파일 올리기·복사)
   await p.screenshot({ path: dir + '/ad_pc.png', fullPage: true });
   await p.fill('#am_t0', '충전 요청 드림'); await p.press('#am_t0', 'Enter'); await p.waitForTimeout(500);

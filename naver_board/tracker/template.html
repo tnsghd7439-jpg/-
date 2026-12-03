@@ -1,0 +1,457 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>SA 변경 효과</title>
+<style>
+:root{
+  --top:#0f4c81; --top-ink:#fff; --bg:#f3f4f6; --card:#fff; --ink:#1f2328; --sub:#6b7280; --mute:#9ca3af;
+  --line:#e5e7eb; --soft:#f8fafc; --brand:#1a73c8; --brand-bg:#e8f1fb;
+  --good:#16a34a; --good-bg:#e7f6ec; --bad:#dc2626; --bad-bg:#fdecec; --flat:#6b7280; --flat-bg:#f1f2f4;
+  --wait:#2563eb; --wait-bg:#e8f0fe;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --top:#0b3a63; --bg:#111418; --card:#1a1e24; --ink:#e7e9ec; --sub:#a0a7b1; --mute:#6f7782;
+    --line:#2b313a; --soft:#20252c; --brand:#5aa2ea; --brand-bg:#1b2b3d;
+    --good:#3ccf7a; --good-bg:#16301f; --bad:#ff6b6b; --bad-bg:#3a1c1c; --flat:#a0a7b1; --flat-bg:#262b33;
+    --wait:#7aa7ff; --wait-bg:#1c2740;
+  }
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 -apple-system,"Malgun Gothic","Apple SD Gothic Neo",sans-serif}
+.top{background:var(--top);color:var(--top-ink);height:52px;display:flex;align-items:center;justify-content:space-between;padding:0 20px}
+.top b{font-size:17px;letter-spacing:-.2px}
+.top span{font-size:12px;opacity:.85}
+.layout{display:grid;grid-template-columns:260px minmax(0,1fr);min-height:calc(100vh - 52px)}
+/* 사이드바 */
+.side{background:var(--card);border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+.side .head{padding:14px 14px 8px;font-weight:700;font-size:13px;color:var(--sub)}
+.side input{margin:0 14px 8px;padding:8px 10px;border:1px solid var(--line);border-radius:6px;font:inherit;background:var(--card);color:var(--ink)}
+.acc{list-style:none;margin:0;padding:0;overflow:auto;flex:1}
+.acc li{padding:9px 14px 9px 16px;border-left:3px solid transparent;cursor:pointer;display:flex;justify-content:space-between;gap:8px;align-items:center}
+.acc li:hover{background:var(--soft)}
+.acc li.on{background:var(--brand-bg);border-left-color:var(--brand)}
+.acc li.on .nm{color:var(--brand);font-weight:700}
+.acc .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13.5px}
+.acc .amt{font-size:11.5px;color:var(--mute)}
+.acc .pill{font-size:11px;padding:1px 7px;border-radius:999px;background:var(--soft);color:var(--sub);white-space:nowrap}
+.acc .pill.g{background:var(--good-bg);color:var(--good)} .acc .pill.b{background:var(--bad-bg);color:var(--bad)}
+.mobile-pick{display:none}
+/* 본문 */
+.main{padding:22px 26px 60px;max-width:1180px}
+h1{font-size:22px;margin:0 0 2px}
+.crumb{color:var(--sub);font-size:12.5px;margin-bottom:18px}
+h2{font-size:17px;margin:26px 0 10px;display:flex;align-items:baseline;gap:8px}
+h2 small{font-size:12.5px;color:var(--mute);font-weight:400}
+.card{background:var(--card);border:1px solid var(--line);border-radius:4px}
+.sum{display:grid;grid-template-columns:repeat(4,1fr)}
+.sum div{padding:16px 18px;border-right:1px solid var(--line)}
+.sum div:last-child{border-right:0}
+.sum label{display:block;font-size:12.5px;color:var(--sub);margin-bottom:4px}
+.sum b{font-size:20px}
+.sum em{font-style:normal;font-size:12.5px;margin-left:6px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--line);background:var(--soft)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden;background:var(--card)}
+.period{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.period input[type=date]{font:inherit;font-size:13px;padding:5px 8px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink)}
+.seg button{font:inherit;font-size:13px;border:0;background:none;color:var(--sub);padding:6px 12px;cursor:pointer;border-right:1px solid var(--line)}
+.seg button:last-child{border-right:0}
+.seg button.on{background:var(--brand);color:#fff}
+.chartwrap{position:relative;padding:14px 16px 8px}
+#chart{display:block;width:100%;height:300px}
+#chart text{fill:var(--mute);font-size:11px}
+.tip{position:absolute;pointer-events:none;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:6px 9px;font-size:12px;box-shadow:0 2px 8px rgba(0,0,0,.08);white-space:nowrap;display:none}
+.note{position:absolute;width:250px;background:var(--card);border:1px solid var(--line);border-radius:6px;box-shadow:0 4px 14px rgba(0,0,0,.12);font-size:12.5px;display:none;z-index:3}
+.note .nh{display:flex;justify-content:space-between;align-items:center;padding:7px 10px;border-bottom:1px solid var(--line);font-weight:700}
+.note .nh button{border:0;background:none;color:var(--sub);cursor:pointer;font-size:16px;line-height:1}
+.note ul{margin:0;padding:8px 10px 8px 24px}
+.note li{margin:2px 0}
+.note .res{padding:0 10px 9px;color:var(--sub)}
+.legend{display:flex;gap:16px;font-size:12px;color:var(--sub);padding:0 16px 12px}
+.legend i{display:inline-block;width:14px;height:0;border-top:2px dashed;vertical-align:middle;margin-right:5px}
+/* 변경 표 */
+table.list{width:100%;border-collapse:collapse}
+.list th{font-size:12.5px;color:var(--sub);font-weight:500;text-align:left;padding:10px 14px;border-bottom:1px solid var(--line);background:var(--soft)}
+.list td{padding:12px 14px;border-bottom:1px solid var(--line);vertical-align:top}
+.list tr.row{cursor:pointer}
+.list tr.row:hover td{background:var(--soft)}
+.list tr.row.on td{background:var(--brand-bg)}
+.list .what{font-weight:600}
+.list .tgt{color:var(--sub);font-size:12.5px}
+.list .dt{white-space:nowrap;color:var(--sub);font-size:13px}
+.badge{display:inline-block;font-size:12.5px;font-weight:700;padding:3px 9px;border-radius:4px;white-space:nowrap}
+.v-성장{color:var(--good);background:var(--good-bg)} .v-하락{color:var(--bad);background:var(--bad-bg)}
+.v-보합{color:var(--flat);background:var(--flat-bg)} .v-관찰중{color:var(--wait);background:var(--wait-bg)}
+.v-신규{color:var(--brand);background:var(--brand-bg)} .v-데이터없음{color:var(--mute);background:var(--soft)}
+.detail td{background:var(--soft);padding:12px 14px 16px}
+.cmp{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.cmp div{background:var(--card);border:1px solid var(--line);border-radius:4px;padding:10px 12px}
+.cmp label{font-size:12px;color:var(--sub)}
+.cmp .v{font-size:13px;margin-top:2px}
+.cmp .p{font-size:16px;font-weight:700;margin-top:2px}
+.up{color:var(--good)} .dn{color:var(--bad)} .z{color:var(--flat)}
+.dmore{margin-top:10px;font-size:12.5px;color:var(--sub)}
+.dmore li{margin:2px 0}
+.tools{display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center;padding:10px 14px;border-bottom:1px solid var(--line)}
+#catSeg{flex-wrap:wrap}
+.tools label{font-size:12.5px;color:var(--sub);display:flex;gap:5px;align-items:center}
+.empty{padding:28px;text-align:center;color:var(--mute)}
+.list.num td.r,.list.num th.r{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.list.num td.r .ba{font-size:12.5px;color:var(--sub)}
+.list.num td.r .pc{font-weight:700;font-size:13.5px}
+.list.num td.big{font-size:15px;font-weight:700}
+.list .tgt2{color:var(--sub);font-size:12px;margin-top:2px}
+details.help{margin-top:30px;color:var(--sub);font-size:12.5px}
+details.help summary{cursor:pointer}
+@media (max-width:860px){
+  .layout{grid-template-columns:1fr}
+  .side{display:none}
+  .mobile-pick{display:block;width:100%;padding:9px;font:inherit;border:1px solid var(--line);border-radius:6px;margin-bottom:14px;background:var(--card);color:var(--ink)}
+  .main{padding:16px}
+  .sum{grid-template-columns:1fr 1fr}
+  .sum div:nth-child(2){border-right:0}
+  .sum div:nth-child(-n+2){border-bottom:1px solid var(--line)}
+  .cmp{grid-template-columns:1fr 1fr}
+  .list .hide-m{display:none}
+}
+</style>
+</head>
+<body>
+<div class="top"><b>SA 변경 효과</b><span id="meta"></span></div>
+<div class="layout">
+  <aside class="side">
+    <div class="head">광고주 <span style="font-weight:400">· 최근 7일 광고비 순</span></div>
+    <input type="search" id="q" placeholder="광고주 검색">
+    <ul class="acc" id="acc"></ul>
+  </aside>
+
+  <main class="main">
+    <select class="mobile-pick" id="pick"></select>
+    <h1 id="title"></h1>
+    <div class="crumb" id="crumb"></div>
+
+    <div class="period">
+      <div class="seg" id="rangeSeg"></div>
+      <span id="customRange" hidden>
+        <input type="date" id="dFrom" aria-label="시작일"> ~ <input type="date" id="dTo" aria-label="종료일">
+      </span>
+    </div>
+    <h2>계정 성과 <small id="sumNote"></small></h2>
+    <div class="card"><table class="list num" id="sum"></table></div>
+
+    <h2>변경 내역 <small id="cnt"></small></h2>
+    <div class="card">
+      <div class="tools">
+        <div class="seg" id="catSeg"></div>
+      </div>
+      <div class="tools">
+        <div class="seg" id="viewSeg"></div>
+        <div class="seg" id="sortSeg"></div>
+      </div>
+      <div id="listNote" style="font-size:12.5px;color:var(--sub);padding:8px 14px;border-bottom:1px solid var(--line)"></div>
+      <div style="overflow-x:auto">
+      <table class="list num">
+        <thead id="thead"></thead>
+        <tbody id="rows"></tbody>
+      </table>
+      </div>
+    </div>
+
+    <details class="help">
+      <summary>판정 기준 보기</summary>
+      <p>바꾼 날을 빼고 <b>바꾸기 전 <span class="w"></span>일</b>과 <b>바꾼 뒤 <span class="w"></span>일</b>의 하루 평균을 비교합니다.
+      전환매출이 있으면 전환매출, 없으면 클릭이 <span class="th"></span>% 이상 늘면 성장, 줄면 하락입니다.
+      바꾼 지 3일이 안 됐으면 관찰중, 전에 성과가 없던 새 광고그룹·키워드는 신규, 클릭이 너무 적으면 데이터없음으로 표시합니다.
+      광고비는 VAT 제외 금액이고, 전환은 며칠 늦게 잡힐 수 있습니다.</p>
+    </details>
+  </main>
+</div>
+
+<script>
+const DATA = /*__DATA__*/null;
+const st = {acc:null, range:7, from:"", to:"", q:"", cat:"", sort:"cost", view:"change"};
+const SORTS = [["cost", "광고비 많이 쓴 순"], ["recent", "최신순"], ["change", "변화 큰 순"]];
+const VIEWS = [["change", "변경별"], ["adgroup", "광고그룹별"], ["campaign", "캠페인별"]];
+const CATS = ["입찰가", "타겟팅", "제외키워드", "예산", "ON·OFF", "키워드", "소재", "구조"];
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const num = v => v == null ? "-" : Math.round(v).toLocaleString("ko-KR");
+const won = v => v == null ? "-" : Math.round(v).toLocaleString("ko-KR") + "원";
+const short = v => v >= 1e8 ? (v/1e8).toFixed(1)+"억" : v >= 1e4 ? Math.round(v/1e4).toLocaleString("ko-KR")+"만" : Math.round(v).toLocaleString("ko-KR");
+const tone = v => v === "성장" ? "var(--good)" : v === "하락" ? "var(--bad)" : "var(--mute)";
+const pctTxt = p => p == null ? "" : p >= 999 ? "신규" : (p > 0 ? "+" : "") + p.toFixed(0) + "%";
+const arrow = p => p == null || Math.abs(p) < 1 ? "" : p > 0 ? "▲ " : "▼ ";
+const WD = "일월화수목금토";
+const cut = (t, n) => t.length > n ? t.slice(0, n) + "…" : t;
+const dlabel = d => { const x = new Date(d + "T00:00:00"); return `${d.slice(5).replace("-", ".")} (${WD[x.getDay()]})`; };
+
+function actsOf(cid, ignoreCat){
+  return DATA.actions.filter(a => a.customer_id === cid && (ignoreCat || !st.cat || a.categories.includes(st.cat)));
+}
+const PRI = c => { const i = CATS.indexOf(c); return c === st.cat ? -1 : i < 0 ? 99 : i; };
+const sortedItems = a => [...a.items].sort((x, y) => PRI(x.category) - PRI(y.category));
+function sumTxt(a){
+  const it = sortedItems(a)[0]; let s = it.detail || it.type;
+  if (s.length > 46) s = s.slice(0, 46) + "…";
+  return a.items.length > 1 ? `${s} 외 ${a.items.length - 1}건` : s;
+}
+function whatTxt(a){ return [...new Set(sortedItems(a).map(i => i.type))].slice(0, 2).join(", "); }
+function resultHTML(a){
+  const p = a.metric ? a.pct[a.metric] : null;
+  const lb = a.metric === "conv_amt" ? "매출" : a.metric === "clk" ? "클릭" : "";
+  const extra = (a.verdict === "성장" || a.verdict === "하락" || a.verdict === "보합") && p != null ? ` ${lb} ${pctTxt(p)}` : "";
+  return `<span class="badge v-${a.verdict}">${a.verdict === "성장" ? "▲ " : a.verdict === "하락" ? "▼ " : ""}${a.verdict}${extra}</span>`;
+}
+
+/* ---------- 사이드바 ---------- */
+function renderSide(){
+  const q = st.q.trim().toLowerCase();
+  const list = DATA.accounts.filter(a => !q || (a.name + a.login).toLowerCase().includes(q));
+  $("#acc").innerHTML = list.map(a => {
+    const acts = actsOf(a.customer_id), g = acts.filter(x => x.verdict === "성장").length, b = acts.filter(x => x.verdict === "하락").length;
+    const avg = a.series.slice(-7).reduce((s, p) => s + p[1], 0) / 7;
+    const pill = b ? `<span class="pill b">▼${b}</span>` : g ? `<span class="pill g">▲${g}</span>` : acts.length ? `<span class="pill">${acts.length}</span>` : "";
+    return `<li data-id="${a.customer_id}" class="${a.customer_id === st.acc ? "on" : ""}"><div style="min-width:0"><div class="nm">${esc(a.name)}</div><div class="amt">일 ${short(avg)}원</div></div>${pill}</li>`;
+  }).join("") || '<li style="color:var(--mute)">검색 결과 없음</li>';
+  $("#acc").querySelectorAll("li[data-id]").forEach(li => li.onclick = () => select(li.dataset.id));
+}
+function select(id){ st.acc = id; $("#pick").value = id; renderAll(); }
+
+/* ---------- 계정 성과 비교표 ---------- */
+function cell(a, b, f, extra, weak){
+  const p = a ? (b - a) / a * 100 : (b ? 999 : null);
+  const cls = weak || p == null || Math.abs(p) < 1 ? "z" : p > 0 ? "up" : "dn";
+  return `<td class="r ${extra || ""}"><div class="ba">${f(a)} → ${f(b)}</div><div class="pc ${cls}">${p == null ? "-" : arrow(p) + pctTxt(p)}</div></td>`;
+}
+function addDays(d, n){ const x = new Date(d + "T00:00:00"); x.setDate(x.getDate() + n); return x.toLocaleDateString("sv-SE"); }
+function dayDiff(a, b){ return Math.round((new Date(b + "T00:00:00") - new Date(a + "T00:00:00")) / 864e5); }
+const md = d => d.slice(5).replace("-", ".");
+/* 지금 보고 있는 기간과, 비교할 바로 앞 같은 길이 기간 */
+function period(){
+  let from, to;
+  if (st.range === "custom" && st.from && st.to) { from = st.from <= st.to ? st.from : st.to; to = st.from <= st.to ? st.to : st.from; }
+  else { const n = st.range === "custom" ? 7 : st.range; to = DATA.base_date; from = addDays(to, -(n - 1)); }
+  const n = dayDiff(from, to) + 1, pTo = addDays(from, -1), pFrom = addDays(pTo, -(n - 1));
+  const custom = st.range === "custom";
+  return {from, to, n, pFrom, pTo,
+    label: custom ? `${md(from)}~${md(to)}` : `최근 ${n}일`,
+    pLabel: custom ? `${md(pFrom)}~${md(pTo)}` : `직전 ${n}일`};
+}
+function renderSummary(acc, acts){
+  const P = period(), s = acc.series;
+  const cur = s.filter(p => p[0] >= P.from && p[0] <= P.to), prev = s.filter(p => p[0] >= P.pFrom && p[0] <= P.pTo);
+  const sum = (arr, i) => arr.reduce((t, p) => t + p[i], 0);
+  const avg = (arr, i) => arr.length ? sum(arr, i) / arr.length : 0;
+  const roas = arr => sum(arr, 1) ? sum(arr, 3) / sum(arr, 1) * 100 : 0;
+  const rows = [
+    ["광고비 (하루 평균)", avg(prev, 1), avg(cur, 1), won],
+    ["클릭 (하루 평균)", avg(prev, 2), avg(cur, 2), v => num(v) + "회"],
+    ["전환매출 (하루 평균)", avg(prev, 3), avg(cur, 3), won],
+    ["ROAS", roas(prev), roas(cur), v => num(v) + "%"],
+  ];
+  const inRange = acts.filter(a => a.date >= P.from && a.date <= P.to);
+  const firstData = (s.find(p => p[1] > 0) || [DATA.base_date])[0];
+  const gap = P.pFrom < firstData ? ` · 직전 기간 중 ${md(firstData)} 이전은 수집 전이라 비어 있을 수 있어요` : "";
+  $("#sumNote").textContent = (st.range === "custom"
+    ? `${P.label}(${P.n}일)과 그 전 같은 기간(${P.pLabel})의 하루 평균 비교`
+    : `${P.label}과 그 전 ${P.n}일의 하루 평균 비교`) + gap;
+  const g = inRange.filter(a => a.verdict === "성장").length, b = inRange.filter(a => a.verdict === "하락").length;
+  $("#sum").innerHTML = `<thead><tr><th>지표</th><th class="r">${P.pLabel}</th><th class="r">${P.label}</th><th class="r">변화</th></tr></thead><tbody>` +
+    rows.map(([lb, a, c, f]) => {
+      const p = a ? (c - a) / a * 100 : null;
+      const cls = p == null || Math.abs(p) < 1 ? "z" : p > 0 ? "up" : "dn";
+      return `<tr><td>${lb}</td><td class="r">${f(a)}</td><td class="r big">${f(c)}</td><td class="r ${cls}" style="font-weight:700">${p == null ? "-" : arrow(p) + pctTxt(p)}</td></tr>`;
+    }).join("") +
+    `<tr><td>${P.label} 변경</td><td class="r" colspan="3">${inRange.length}건 · <span class="up">바꾼 뒤 성장 ${g}</span> · <span class="dn">하락 ${b}</span></td></tr></tbody>`;
+}
+
+/* ---------- 변경 표 ---------- */
+/* 광고그룹·캠페인의 기간 성과 (analyze 가 만든 groups 의 일별 값에서 합산) */
+function groupStats(acc, key, from, to){
+  const g = acc.groups && acc.groups[key];
+  if (!g) return null;
+  const t = {cost: 0, clk: 0, conv_amt: 0, days: 0};
+  for (const [i, c, k, v] of g.s) {
+    const d = acc.series[i][0];
+    if (d >= from && d <= to) { t.cost += c; t.clk += k; t.conv_amt += v; }
+  }
+  t.days = dayDiff(from, to) + 1;
+  return t;
+}
+const targetKey = a => a.adgroup_id ? "a:" + a.adgroup_id : a.campaign_id ? "c:" + a.campaign_id : "";
+/* 정렬용 광고비: 지금 고른 기간에 그 대상이 실제로 쓴 광고비 합계 */
+function spendOf(a){
+  const P = period(), t = groupStats(cur(), targetKey(a), P.from, P.to);
+  if (t) return t.cost;
+  return (a.pre ? a.pre.cost * a.n_pre : 0) + (a.post ? a.post.cost * a.n_post : 0);
+}
+function changeOf(a){ const p = a.metric ? a.pct[a.metric] : null; return p == null ? -1 : Math.abs(Math.min(p, 999)); }
+function sortList(list, spend, recent, change){
+  if (st.sort === "cost") list.sort((x, y) => spend(y) - spend(x) || (recent(y) > recent(x) ? 1 : -1));
+  else if (st.sort === "change") list.sort((x, y) => change(y) - change(x) || spend(y) - spend(x));
+  else list.sort((x, y) => (recent(y) > recent(x) ? 1 : -1));
+}
+function renderRows(acts){
+  const P = period();
+  const list = acts.filter(a => a.date >= P.from && a.date <= P.to);
+  if (st.view === "change") renderChanges(list, P); else renderGroups(list, P);
+}
+function renderChanges(list, P){
+  sortList(list, spendOf, a => a.ts, changeOf);
+  $("#cnt").textContent = `${list.length}건 · ${SORTS.find(x => x[0] === st.sort)[1]}`;
+  $("#listNote").innerHTML = `광고비·클릭·전환매출·ROAS는 바꾼 날을 뺀 <b>바꾸기 전 ${DATA.window}일 → 바꾼 뒤 ${DATA.window}일</b>의 하루 평균입니다. "기간 광고비"는 고른 기간에 그 광고그룹(캠페인)이 쓴 광고비 합계입니다. 줄을 누르면 자세히 보여줍니다.`;
+  $("#thead").innerHTML = `<tr><th style="width:96px">날짜</th><th>바꾼 것 · 대상</th><th class="r">광고비/일</th><th class="r hide-m">클릭/일</th><th class="r">전환매출/일</th><th class="r hide-m">ROAS</th><th style="width:118px">결과</th></tr>`;
+  if (!list.length) { $("#rows").innerHTML = `<tr><td colspan="7" class="empty">이 기간에 바꾼 내역이 없습니다.</td></tr>`; return; }
+  const na = m => `<td class="r ${m || ""}"><div class="ba">-</div></td>`;
+  $("#rows").innerHTML = list.map((a, k) => {
+    const has = a.pre && a.post, weak = a.n_post < 3;
+    return `<tr class="row" data-k="${k}">
+      <td class="dt">${dlabel(a.date)}</td>
+      <td><div class="what">${esc(whatTxt(a))}</div><div class="tgt">${esc(sumTxt(a))}</div>
+        <div class="tgt2">${esc(a.campaign)}${a.adgroup ? " › " + esc(a.adgroup) : ""} · 기간 광고비 <b>${won(spendOf(a))}</b></div></td>
+      ${has ? cell(a.pre.cost, a.post.cost, short, "", weak) : na()}
+      ${has ? cell(a.pre.clk, a.post.clk, num, "hide-m", weak) : na("hide-m")}
+      ${has ? cell(a.pre.conv_amt, a.post.conv_amt, short, "", weak) : na()}
+      ${has ? cell(a.pre.roas, a.post.roas, v => num(v) + "%", "hide-m", weak) : na("hide-m")}
+      <td>${resultHTML(a)}${weak && has ? `<div class="tgt2">바꾼 뒤 ${a.n_post}일치만 반영</div>` : ""}</td>
+    </tr>`;
+  }).join("");
+  $("#rows").querySelectorAll("tr.row").forEach(tr => tr.onclick = () => toggleDetail(tr, list[+tr.dataset.k]));
+}
+/* 광고그룹별 / 캠페인별: 고른 기간의 성과를 바로 앞 같은 길이 기간과 비교하고, 그 안의 변경을 묶어서 보여줌 */
+function renderGroups(list, P){
+  const acc = cur(), lvl = st.view, camp = {};
+  for (const g of Object.values(acc.groups || {})) if (g.level === "campaign") camp[g.id] = g.name;
+  const by = {};
+  for (const a of list) {
+    const id = lvl === "adgroup" ? a.adgroup_id : a.campaign_id;
+    if (!id) continue;
+    const k = (lvl === "adgroup" ? "a:" : "c:") + id;
+    (by[k] = by[k] || {key: k, acts: []}).acts.push(a);
+  }
+  const rows = Object.values(by).map(r => {
+    const g = acc.groups[r.key] || {};
+    r.name = g.name || (lvl === "adgroup" ? r.acts[0].adgroup : r.acts[0].campaign);
+    r.campaign = lvl === "adgroup" ? (camp[g.campaign_id] || r.acts[0].campaign) : "";
+    r.cur = groupStats(acc, r.key, P.from, P.to) || {cost: 0, clk: 0, conv_amt: 0, days: P.n};
+    r.prev = groupStats(acc, r.key, P.pFrom, P.pTo) || {cost: 0, clk: 0, conv_amt: 0, days: P.n};
+    r.last = r.acts.reduce((m, a) => a.ts > m ? a.ts : m, "");
+    r.g = r.acts.filter(a => a.verdict === "성장").length;
+    r.b = r.acts.filter(a => a.verdict === "하락").length;
+    const useRev = r.cur.conv_amt + r.prev.conv_amt > 0, m = useRev ? "conv_amt" : "clk";
+    r.chg = r.prev[m] ? Math.abs((r.cur[m] - r.prev[m]) / r.prev[m] * 100) : (r.cur[m] ? 999 : -1);
+    return r;
+  });
+  sortList(rows, r => r.cur.cost, r => r.last, r => r.chg);
+  const unit = lvl === "adgroup" ? "광고그룹" : "캠페인";
+  $("#cnt").textContent = `${unit} ${rows.length}개 · 변경 ${list.length}건 · ${SORTS.find(x => x[0] === st.sort)[1]}`;
+  $("#listNote").innerHTML = `고른 기간(${P.label})에 바꾼 내역이 있는 ${unit}만 보여줍니다. 숫자는 <b>${P.pLabel} → ${P.label}</b>의 하루 평균이고, "기간 광고비"는 ${P.label} 동안 쓴 합계입니다. 줄을 누르면 그 ${unit}에서 바꾼 내역이 나옵니다.`;
+  $("#thead").innerHTML = `<tr><th>${unit}</th><th class="r">기간 광고비</th><th class="r hide-m">광고비/일</th><th class="r">전환매출/일</th><th class="r hide-m">ROAS</th><th style="width:130px">변경</th></tr>`;
+  if (!rows.length) { $("#rows").innerHTML = `<tr><td colspan="6" class="empty">이 기간에 바꾼 내역이 없습니다.</td></tr>`; return; }
+  const avg = (t, k) => t.days ? t[k] / t.days : 0;
+  const roas = t => t.cost ? t.conv_amt / t.cost * 100 : 0;
+  $("#rows").innerHTML = rows.map((r, k) => `
+    <tr class="row" data-k="${k}">
+      <td><div class="what">${esc(r.name)}</div>${r.campaign ? `<div class="tgt2">${esc(r.campaign)}</div>` : ""}</td>
+      <td class="r big">${won(r.cur.cost)}</td>
+      ${cell(avg(r.prev, "cost"), avg(r.cur, "cost"), short, "hide-m")}
+      ${cell(avg(r.prev, "conv_amt"), avg(r.cur, "conv_amt"), short)}
+      ${cell(roas(r.prev), roas(r.cur), v => num(v) + "%", "hide-m")}
+      <td><b>${r.acts.length}건</b><div class="tgt2"><span class="up">▲${r.g}</span> · <span class="dn">▼${r.b}</span> · 최근 ${dlabel(r.last.slice(0, 10))}</div></td>
+    </tr>`).join("");
+  $("#rows").querySelectorAll("tr.row").forEach(tr => tr.onclick = () => toggleGroup(tr, rows[+tr.dataset.k]));
+}
+function toggleGroup(tr, r){
+  const nx = tr.nextElementSibling;
+  if (nx && nx.classList.contains("detail")) { nx.remove(); return; }
+  const acts = [...r.acts].sort((x, y) => (y.ts > x.ts ? 1 : -1));
+  const line = a => {
+    const has = a.pre && a.post, p = has ? a.pct.cost : null;
+    return `<li><b>${dlabel(a.date)}</b> ${esc(whatTxt(a))} — ${esc(sumTxt(a))}${st.view === "campaign" && a.adgroup ? ` <span style="color:var(--mute)">(${esc(a.adgroup)})</span>` : ""}
+      ${has ? ` · 광고비/일 ${short(a.pre.cost)} → ${short(a.post.cost)}${p != null ? ` (${pctTxt(p)})` : ""}` : ""} ${resultHTML(a)}</li>`;
+  };
+  const row = document.createElement("tr");
+  row.className = "detail";
+  row.innerHTML = `<td colspan="6"><ul class="dmore" style="list-style:none;padding-left:0;display:grid;gap:6px">${acts.map(line).join("")}</ul></td>`;
+  tr.after(row);
+}
+function toggleDetail(tr, a){
+  const nx = tr.nextElementSibling;
+  if (nx && nx.classList.contains("detail")) { nx.remove(); return; }
+  const box = (lb, k, f) => {
+    if (!a.pre || !a.post) return "";
+    const p = a.pct[k];
+    return `<div><label>${lb}</label><div class="v">${f(a.pre[k])} → ${f(a.post[k])}</div><div class="p ${p == null || Math.abs(p) < 1 ? "z" : (k === "cpc" ? p < 0 : p > 0) ? "up" : "dn"}">${p == null ? "-" : arrow(p) + pctTxt(p)}</div></div>`;
+  };
+  const cmp = a.pre && a.post ? `<div class="cmp">${box("광고비 (하루 평균)", "cost", won)}${box("클릭", "clk", num)}${box("전환매출", "conv_amt", won)}${box("ROAS", "roas", v => num(v) + "%")}</div>
+    <div class="dmore">바꾸기 전 ${a.n_pre}일 → 바꾼 뒤 ${a.n_post}일 비교 · ${esc(a.note)}</div>` : `<div class="dmore">${esc(a.note)}</div>`;
+  const kw = a.kw_perf ? `<div class="dmore"><b>추가한 키워드 ${a.kw_perf.count}개</b>: 클릭 ${num(a.kw_perf.total.clk)} · 광고비 ${won(a.kw_perf.total.cost)} · 매출 ${won(a.kw_perf.total.conv_amt)}
+    (${a.kw_perf.top.slice(0, 5).map(t => esc(t.kw)).join(", ")})</div>` : "";
+  const items = a.items.length > 1 ? `<ul class="dmore">${a.items.slice(0, 12).map(i => `<li>${esc(i.ts)} ${esc(cut(i.detail || i.type, 140))} ${i.actor ? `<span style="color:var(--mute)">· ${esc(i.actor)}</span>` : ""}</li>`).join("")}${a.items.length > 12 ? `<li>외 ${a.items.length - 12}건</li>` : ""}</ul>` : "";
+  const row = document.createElement("tr");
+  row.className = "detail";
+  row.innerHTML = `<td colspan="7">${cmp}${kw}${items}</td>`;
+  tr.after(row);
+}
+
+/* ---------- 변경 종류 필터 ---------- */
+function renderCats(acc){
+  const all = actsOf(acc.customer_id, true);
+  const n = c => all.filter(a => a.categories.includes(c)).length;
+  $("#catSeg").innerHTML = `<button data-c="" class="${!st.cat ? "on" : ""}">전체 ${all.length}</button>` +
+    CATS.map(c => `<button data-c="${c}" class="${st.cat === c ? "on" : ""}" ${n(c) ? "" : 'style="opacity:.45"'}>${c} ${n(c)}</button>`).join("");
+  $("#catSeg").querySelectorAll("button").forEach(b => b.onclick = () => { st.cat = b.dataset.c; renderAll(); });
+}
+
+/* ---------- 전체 ---------- */
+function cur(){ return DATA.accounts.find(a => a.customer_id === st.acc); }
+function renderAll(){
+  const acc = cur(), acts = actsOf(acc.customer_id);
+  $("#title").textContent = acc.name;
+  $("#crumb").textContent = `${acc.login ? acc.login + " · " : ""}${DATA.base_date} 성과까지 반영 · ${DATA.generated_at} 갱신`;
+  renderSide(); renderSummary(acc, actsOf(acc.customer_id, true)); renderCats(acc); renderRows(acts);
+}
+function segs(){
+  $("#sortSeg").innerHTML = SORTS.map(([k, lb]) => `<button data-s="${k}" class="${k === st.sort ? "on" : ""}">${lb}</button>`).join("");
+  $("#rangeSeg").innerHTML = [7, 14, 30].map(r => `<button data-r="${r}" class="${r === st.range ? "on" : ""}">최근 ${r}일</button>`).join("") +
+    `<button data-r="custom" class="${st.range === "custom" ? "on" : ""}">날짜 직접 선택</button>`;
+  $("#viewSeg").innerHTML = VIEWS.map(([k, lb]) => `<button data-v="${k}" class="${k === st.view ? "on" : ""}">${lb}</button>`).join("");
+  $("#viewSeg").querySelectorAll("button").forEach(b => b.onclick = () => { st.view = b.dataset.v; segs(); renderRows(actsOf(st.acc)); });
+  $("#sortSeg").querySelectorAll("button").forEach(b => b.onclick = () => { st.sort = b.dataset.s; segs(); renderRows(actsOf(st.acc)); });
+  $("#rangeSeg").querySelectorAll("button").forEach(b => b.onclick = () => {
+    if (b.dataset.r === "custom") {
+      const P = period();  // 지금 보던 기간으로 시작
+      st.from = st.from || P.from; st.to = st.to || P.to; st.range = "custom";
+    } else st.range = +b.dataset.r;
+    segs(); renderAll();
+  });
+  const box = $("#customRange"), f = $("#dFrom"), t = $("#dTo");
+  box.hidden = st.range !== "custom";
+  const first = cur() ? cur().series[0][0] : DATA.base_date;
+  [f, t].forEach(el => { el.min = first; el.max = DATA.base_date; });
+  f.value = st.from; t.value = st.to;
+  f.onchange = () => { if (f.value) { st.from = f.value; renderAll(); } };
+  t.onchange = () => { if (t.value) { st.to = t.value; renderAll(); } };
+}
+function init(){
+  if (!DATA || !DATA.accounts.length) { document.body.innerHTML = '<div class="empty">데이터가 없습니다. python main.py build 로 다시 만들어 주세요.</div>'; return; }
+  document.querySelectorAll(".w").forEach(e => e.textContent = DATA.window);
+  document.querySelectorAll(".th").forEach(e => e.textContent = DATA.threshold);
+  $("#meta").textContent = `${DATA.base_date} 기준 · 광고주 ${DATA.accounts.length}개` +
+    (DATA.hidden_accounts ? ` (최근 ${DATA.idle_days}일 광고비 0원 ${DATA.hidden_accounts}개 제외)` : "") + (DATA.owner ? " · " + DATA.owner : "");
+  $("#pick").innerHTML = DATA.accounts.map(a => `<option value="${a.customer_id}">${esc(a.name)}</option>`).join("");
+  $("#pick").onchange = e => select(e.target.value);
+  $("#q").oninput = e => { st.q = e.target.value; renderSide(); };
+  let hash = ""; try { hash = decodeURIComponent(location.hash.slice(1)); } catch (e) {}
+  st.acc = DATA.accounts.some(a => a.customer_id === hash) ? hash : DATA.accounts[0].customer_id;
+  segs(); renderAll();
+}
+init();
+</script>
+</body>
+</html>

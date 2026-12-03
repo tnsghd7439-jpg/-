@@ -91,6 +91,7 @@ function doGet(e) {
   const p = (e && e.parameter) || {};
   if (p.api === 'alerts') return json_(alerts_(p.code || ''));
   if (p.api === 'adAccounts') return json_(adAccounts_(p.code || ''));
+  if (p.api === 'saTrack') return json_(saTrack_(p.token || ''));
   if (p.api === 'saPrev') {
     const tk = settings_()['수집토큰'];
     if (!tk || p.token !== tk) return json_({ ok: false, error: 'token' });
@@ -155,6 +156,12 @@ function doPost(e) {
         if (body.sa.template) blobWrite_('sadash', String(body.sa.template));
         update_('설정', '키', '마지막SA수집', { '값': now_() + ' (기준일 ' + (body.sa.data && body.sa.data.baseDate || '?') + ')' });
         out.sa = { accounts: ((body.sa.data || {}).accounts || []).length };
+      }
+      if (body.tracker && viaToken) {
+        // 변경 효과 추적(naver_board/tracker, GitHub Actions)이 보낸 판정 결과와 화면 틀
+        blobWrite_('satrack', JSON.stringify(body.tracker.data || {}));
+        if (body.tracker.template) blobWrite_('satracktpl', String(body.tracker.template));
+        return { ok: true, tracker: ((body.tracker.data || {}).actions || []).length };   // 수집 시각 기록은 건드리지 않음
       }
       if (body.intraChecks && viaToken) { blobWrite_('intra', JSON.stringify(body.intraChecks)); out.intra = true; }
       if (body.newbiz && viaToken) {
@@ -1993,7 +2000,8 @@ ACTIONS.adList = function (me) {
       mine.forEach(function (a) { if (h.accounts[a.customerId]) hist.rows[a.customerId] = h.accounts[a.customerId]; });
     }
   } catch (e) { hist = null; }
-  return { empty: !data, baseDate: data ? data.baseDate || '' : '', accounts: mine, memos: memos, targets: targets, kinds: AD_MEMO_KINDS.slice(0, 3), hist: hist, watch: watch };
+  return { empty: !data, baseDate: data ? data.baseDate || '' : '', accounts: mine, memos: memos, targets: targets, kinds: AD_MEMO_KINDS.slice(0, 3), hist: hist, watch: watch,
+    track: adTrack_(mine.map(function (a) { return String(a.customerId); })) };
 };
 
 /** 메모 한 줄 저장. kind '기준효율' 은 계정마다 한 줄만 두고 값을 바꿉니다. */
@@ -2020,6 +2028,57 @@ ACTIONS.adMemoSave = function (me, p) {
     insert_('광고메모', { id: id, '이메일': me.email, '계정': cid, '계정명': text_(p.name, 100), '날짜': date, '분류': kind, '내용': body, '작성시각': now_() });
     return id;
   });
+};
+
+/* ── 변경 효과 추적(조정한 뒤 성과가 어떻게 바뀌었나) ──
+ * 팀원이 만든 '네이버 SA 변경 효과 추적판'(naver_board/tracker)을 GitHub Actions 가 매일 돌려 결과를 보내 둔다.
+ * 대상은 '변경이력 자동 읽기'를 체크한 계정. 판정 기준은 그 프로그램 그대로(전 7일 vs 후 7일 하루 평균, ±15%, 3일 미만 관찰중). */
+function trackData_() {
+  try { return JSON.parse(blobRead_('satrack') || 'null'); } catch (e) { return null; }
+}
+/** 수집기가 물어보는 것: 체크한 계정 목록(번호·이름)과 알리미가 읽어 둔 변경. 수집토큰으로만 */
+function saTrack_(token) {
+  const tk = settings_()['수집토큰'];
+  if (!tk || token !== tk) return { ok: false, error: 'token' };
+  const on = {};
+  adMemoRows_().forEach(function (r) { if (r['분류'] === '변경이력읽기') on[String(r['계정'])] = String(r['계정명'] || ''); });
+  let names = {};
+  try { (JSON.parse(blobRead_('sa') || '{}').accounts || []).forEach(function (a) { names[String(a.customerId)] = a.name; }); } catch (e) { names = {}; }
+  let hist = {};
+  try { hist = (JSON.parse(blobRead_('sahist') || '{}').accounts) || {}; } catch (e) { hist = {}; }
+  const events = {};
+  Object.keys(on).forEach(function (cid) { if (hist[cid]) events[cid] = hist[cid]; });
+  return { ok: true, accounts: Object.keys(on).map(function (cid) { return { cid: cid, name: names[cid] || on[cid] || cid }; }), events: events };
+}
+/** 광고 관리 목록용 요약: 계정마다 최근 조정 결과(가벼운 값만) */
+function adTrack_(cids) {
+  const d = trackData_();
+  if (!d || !d.actions) return null;
+  const pick = function (o) { return o ? { cost: o.cost, clk: o.clk, conv_amt: o.conv_amt, roas: o.roas } : null; };
+  const rows = {};
+  d.actions.forEach(function (a) {
+    const cid = String(a.customer_id);
+    if (cids.indexOf(cid) < 0) return;
+    (rows[cid] = rows[cid] || []).push({
+      date: a.date, level: a.level, campaign: a.campaign, adgroup: a.adgroup, cats: a.categories, verdict: a.verdict, metric: a.metric,
+      note: a.note, nPost: a.n_post, pre: pick(a.pre), post: pick(a.post), pct: a.pct || {}, acct: a.acct_pct, overlap: a.overlap,
+      details: (a.items || []).slice(0, 3).map(function (i) { return i.detail; }), more: Math.max(0, (a.items || []).length - 3),
+    });
+  });
+  return { base: d.base_date, at: d.generated_at, window: d.window, threshold: d.threshold, rows: rows };
+}
+/** 그 프로그램의 원래 화면(내 계정만) */
+ACTIONS.adTrackView = function (me) {
+  adAllowed_(me);
+  const d = trackData_(), tpl = blobRead_('satracktpl');
+  if (!d || !tpl) return { empty: true };
+  const cids = adMine_(me).accounts.map(function (a) { return String(a.customerId); });
+  const out = {};
+  Object.keys(d).forEach(function (k) { out[k] = d[k]; });
+  out.accounts = (d.accounts || []).filter(function (a) { return cids.indexOf(String(a.customer_id)) >= 0; });
+  out.actions = (d.actions || []).filter(function (a) { return cids.indexOf(String(a.customer_id)) >= 0; });
+  out.owner = me.name;
+  return { empty: false, template: tpl, data: out };
 };
 
 /** 계정별 '변경이력 읽기' 켜기·끄기. 켠 계정만 알리미가 광고센터에서 변경이력을 읽습니다(계정당 한 줄). */
