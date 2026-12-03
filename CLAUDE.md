@@ -19,6 +19,7 @@
   node naver_board/dev/sales_test.js naver_board/dev/out  # 할일·영업노트 제거 확인, 오늘 점검 월 요약·중요 공지, 공지 확인 즉시 닫힘
   node naver_board/dev/check_test.js naver_board/dev/out <latest.json>  # 오늘 점검(일일점검 화면·바로가기·팀원 필터)
   node naver_board/dev/ad_test.js naver_board/dev/out     # 광고 관리: 가짜 변경이력 → 보고문·메모·권한·바로가기·390px
+  node naver_board/dev/dormant_test.js naver_board/dev/out # 휴면 계정 엑셀: 연락처 보관·팀장 권한·시트/PC 저장분에 안 남는지
   node naver_board/dev/cache_test.js naver_board/dev/out  # 빠른 화면: 다시 열기·탭 이동이 저장분으로 바로 뜨는지(요청 1.5초 가정)
   ```
 
@@ -66,6 +67,15 @@
 ### 5. 크레딧
 주간 사용량이 70%를 넘으면 사용자에게 알린다. 무거운 작업(대량 재수집, 전체 재빌드)은 시작 전에 한 줄로 알린다.
 
+## 휴면 계정 재컨택(2026-12-03): 팀 현황 '휴면 계정 엑셀'(팀장 전용, dormantExport)
+- 휴면 = 네이버 SA 점검 결과에서 어제·7일·이번 달·지난달 광고비 0원(일일점검 is_dormant 와 같은 기준). 12/2 기준 227개 중 150개.
+- 연락처는 인트라넷 '광고주 정보 체크'(/AdInfoCheck/check, 그 달 매출이 있던 광고주만 나옴)를 최근 36개월 거슬러 올라가며
+  **인트라넷 광고주ID = 네이버 광고계정번호(adAccountNo)** 로 맞춤(실측: 150곳 중 113곳 일치, 107곳 전화번호 있음). 가장 최근 달 = '마지막 매출 월'.
+  board-sync 가 매주 월요일(+ workflow 입력 contacts, --backfill)에 수집 → doPost contacts → 드라이브 '원보드_contacts.json'(팀장 비공개).
+  **연락처는 시트·저장소·실행 기록·화면·PC 저장분에 두지 않는다**(엑셀 파일로만). 실행 기록에는 건수만.
+- 6팀 매출이 36개월 안에 한 번도 없던 계정은 연락처가 비어 나온다(MP AI에 연락처 칸이 있는지는 미확인).
+- 이 브랜치(eloquent-hopper)의 예전 묶음(PR #9: GFA 액션·팀원 추가 버튼·경고 메일·토큰 내부 보관)은 기본 브랜치가 크게 바뀌어 적용하지 않았다.
+  코드는 커밋 132286e 에 남아 있으니 필요하면 지금 구조에 맞춰 다시 옮긴다(자동 업데이트는 naver_board/deployer 로 대체됨).
 ## 변경(2026-12-01, 사용자 지시): 할일·영업노트 제거, 오늘 점검 보강
 - **할일·영업노트 탭을 뺐다**("불필요하고 리소스가 많이 든다"). `Code.gs`의 `OFF = { sales: true, task: true }`가 켜져 있으면 탭이 없고 할일 시트·영업노트_DB를 읽지 않는다
   (첫 화면 시트 읽기 9 → 7). 시트 데이터와 코드는 남겨 두었다. 아래 '영업노트·마케터 할일' 항목들은 과거 기록이다. 다시 만들자고 제안하지 말 것.

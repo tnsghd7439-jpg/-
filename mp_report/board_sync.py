@@ -32,7 +32,7 @@ from pathlib import Path
 from playwright.async_api import async_playwright
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from collect import (CHROMIUM, DEPT, KST, Intra, add_months, collect_fee_requests, collect_missing_info,  # noqa: E402
+from collect import (BASE, CHROMIUM, DEPT, KST, Intra, add_months, collect_fee_requests, collect_missing_info,  # noqa: E402
                      collect_transfers, login, month_start, sales_range, ymd)
 
 PAGE_LIMIT = 2000
@@ -113,7 +113,50 @@ async def collect_newbiz(api, fr: date, to: date):
             for r in rows if r.get("trns_date")]
 
 
-async def collect(days: int, months: int):
+CONTACT_MONTHS = 36
+CONTACT_FIELDS = ["업체담당자", "일반전화", "휴대전화", "이메일", "홈페이지"]
+
+
+def dormant_accounts():
+    """원보드의 마지막 네이버 SA 점검 결과에서 휴면 계정(어제·7일·이번 달·지난달 광고비 0원)의 광고계정번호"""
+    url, token = os.environ.get("BOARD_URL", ""), os.environ.get("BOARD_TOKEN", "")
+    with urllib.request.urlopen(f"{url}?api=saPrev&token={token}", timeout=120) as r:
+        acc = (json.loads(r.read().decode("utf-8")) or {}).get("accounts") or []
+    return {str(a["adAccountNo"]) for a in acc if a.get("adAccountNo")
+            and not (a.get("yesterday") or a.get("avg7") or a.get("monthAvg") or a.get("lastMonthAvg"))}
+
+
+async def collect_contacts(ctx, today: date, adnos: set):
+    """휴면 계정 재컨택용 연락처. 인트라넷 '광고주 정보 체크'는 그 달 매출이 있던 광고주만 나오므로
+    최근 달부터 거슬러 올라가며 광고계정번호가 같은 줄을 찾는다(가장 최근 달 것을 씀 → 마지막 매출 월도 함께).
+    연락처는 원보드의 비공개 보관 파일로만 보내고, 실행 기록에는 건수만 남긴다."""
+    out = {}
+    for back in range(1, CONTACT_MONTHS + 1):
+        if len(out) >= len(adnos):
+            break
+        m = add_months(month_start(today), -back).strftime("%Y-%m")
+        page = await ctx.new_page()
+        try:
+            await page.goto(f"{BASE}/AdInfoCheck/check/index.php?mpid={os.environ['MP_ID']}&fr_month={m}")
+            await page.wait_for_timeout(2000)
+            hdr = await page.evaluate("()=>[...document.querySelectorAll('table th')].map(c=>c.innerText.trim())")
+            rows = await page.evaluate(
+                "()=>[...document.querySelectorAll('table tbody tr')].map(r=>[...r.cells].map(c=>c.innerText.trim()))")
+        finally:
+            await page.close()
+        for cells in rows:
+            rec = dict(zip(hdr, cells))
+            no = str(rec.get("광고주ID", "")).strip()
+            if no not in adnos or no in out or "네이버" not in rec.get("매체", ""):
+                continue
+            item = {k: ("" if rec.get(k, "").strip() == "010" else rec.get(k, "").strip()) for k in CONTACT_FIELDS}
+            item.update({"광고주명": rec.get("광고주명", ""), "마지막매출월": m,
+                         "월매출": int(re.sub(r"[^\d]", "", rec.get("월 매출", "")) or 0)})
+            out[no] = item
+    return out
+
+
+async def collect(days: int, months: int, contacts: bool = False):
     today = datetime.now(KST).date()
     day_list = [today - timedelta(days=i) for i in range(1, days + 1)]
     month_list = [add_months(month_start(today), -i) for i in range(months)]
@@ -148,8 +191,17 @@ async def collect(days: int, months: int):
                 checks[key] = await job()
             except Exception as e:  # noqa: BLE001
                 checks[key + "Error"] = str(e)[:200]
+        contact = None
+        if contacts:
+            try:
+                adnos = dormant_accounts()
+                contact = {"at": ymd(today), "months": CONTACT_MONTHS, "dormant": len(adnos),
+                           "rows": await collect_contacts(ctx, today, adnos)}
+            except Exception as e:  # noqa: BLE001
+                print("휴면 계정 연락처 수집 실패:", str(e)[:200])
         await browser.close()
     return {
+        **({"contacts": contact} if contact else {}),
         "daily": {"dates": [ymd(d) for d in day_list], "rows": daily},
         "monthly": {"months": [m.strftime("%Y-%m") for m in month_list], "rows": monthly},
         "schedules": {"from": ymd(cal_from), "to": ymd(cal_to), "rows": calendar},
@@ -174,10 +226,15 @@ def send(payload):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--backfill", action="store_true", help="최근 62일 일별 + 7개월 월합계")
+    ap.add_argument("--contacts", action="store_true", help="휴면 계정 연락처(재컨택용)도 수집 — 매주 월요일에는 자동")
     ap.add_argument("--dry-run", action="store_true")
     a = ap.parse_args()
     days, months = (62, 7) if a.backfill else (3, 2)
-    payload = asyncio.run(collect(days, months))
+    want_contacts = a.contacts or a.backfill or datetime.now(KST).weekday() == 0
+    payload = asyncio.run(collect(days, months, want_contacts))
+    if payload.get("contacts"):
+        c = payload["contacts"]
+        print(f"휴면 계정 연락처: 휴면 {c['dormant']}곳 중 {len(c['rows'])}곳 찾음(최근 {c['months']}개월)")
     print(f"수집: 일별 {len(payload['daily']['rows'])}행({days}일), 월별 {len(payload['monthly']['rows'])}행({months}개월), "
           f"근태·외근 {len(payload['schedules']['rows'])}건, 신규/이관 {len((payload.get('newbiz') or {}).get('rows', []))}건, 인트라 점검 " +
           ", ".join(f"{k} {len(v)}건" for k, v in payload["intraChecks"].items() if isinstance(v, list)))
