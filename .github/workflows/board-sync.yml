@@ -15,6 +15,10 @@ on:
         description: "처음 한 번: 최근 62일 + 7개월 이력 채우기"
         type: boolean
         default: false
+      probe:
+        description: "(확인용) 연락처 화면 구조만 확인 — 값은 출력하지 않음"
+        type: boolean
+        default: false
 concurrency:
   group: board-sync
   cancel-in-progress: false
@@ -28,7 +32,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install -q playwright && python -m playwright install --with-deps chromium
-      - run: python mp_report/board_sync.py ${{ inputs.backfill && '--backfill' || '' }}
+      - run: python mp_report/${{ inputs.probe && 'probe_contacts.py' || 'board_sync.py' }} ${{ inputs.backfill && '--backfill' || '' }}
         env:
           MP_ID: ${{ secrets.MP_ID }}
           MP_PW: ${{ secrets.MP_PW }}
