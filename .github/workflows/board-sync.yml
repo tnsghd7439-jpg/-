@@ -19,6 +19,10 @@ on:
         description: "휴면 계정 연락처도 수집(재컨택용, 매주 월요일은 자동)"
         type: boolean
         default: false
+      export:
+        description: "(일회성) 휴면 계정 연락처를 암호화 파일로만 내보내기 — 원보드로 보내지 않음"
+        type: boolean
+        default: false
 concurrency:
   group: board-sync
   cancel-in-progress: false
@@ -32,9 +36,30 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install -q playwright && python -m playwright install --with-deps chromium
-      - run: python mp_report/board_sync.py ${{ inputs.backfill && '--backfill' || '' }} ${{ inputs.contacts && '--contacts' || '' }}
+      - if: ${{ !inputs.export }}
+        run: python mp_report/board_sync.py ${{ inputs.backfill && '--backfill' || '' }} ${{ inputs.contacts && '--contacts' || '' }}
         env:
           MP_ID: ${{ secrets.MP_ID }}
           MP_PW: ${{ secrets.MP_PW }}
           BOARD_URL: ${{ secrets.BOARD_URL }}
           BOARD_TOKEN: ${{ secrets.BOARD_TOKEN }}
+      - if: ${{ inputs.export }}
+        run: |
+          python mp_report/contacts_export.py
+          openssl rand -hex 32 > k.txt
+          openssl enc -aes-256-cbc -pbkdf2 -salt -pass file:k.txt -in contacts_plain.json -out contacts.enc
+          openssl pkeyutl -encrypt -pubin -inkey mp_report/export_pub.pem -pkeyopt rsa_padding_mode:oaep -in k.txt -out k.enc
+          rm -f contacts_plain.json k.txt
+        env:
+          MP_ID: ${{ secrets.MP_ID }}
+          MP_PW: ${{ secrets.MP_PW }}
+          BOARD_URL: ${{ secrets.BOARD_URL }}
+          BOARD_TOKEN: ${{ secrets.BOARD_TOKEN }}
+      - if: ${{ inputs.export }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: contacts-enc
+          path: |
+            contacts.enc
+            k.enc
+          retention-days: 1
