@@ -823,7 +823,7 @@ function pinnedNotices(list) {
   }).join('') + '</div>';
 }
 /** 오늘 점검 맨 위: 이번 달 누적 매출과 지난달 같은 기간 비교, 이번 달 매출 목표 달성률(팀장 = 팀 또는 고른 팀원, 팀원 = 본인) */
-function monthSummary(perf, goals, label) {
+function monthSummary(perf, goals, label, sa) {
   var x = perf && perf.daily; if (!x) return '';
   var UNIT = { '원': 1, '천원': 1e3, '만원': 1e4, '백만원': 1e6, '억': 1e8, '억원': 1e8 };
   var tgt = 0, done = 0;
@@ -843,10 +843,19 @@ function monthSummary(perf, goals, label) {
   if (x.hasPrev && (up || dn)) h += '<div class="stat"><div class="l">매체별 변화(지난달 같은 기간 대비)</div><div class="d" style="margin-top:6px">'
     + (dn ? '<div><b>' + esc(dn.media) + '</b> ' + chg(dn.mtd, dn.prevMtd) + ' <span class="muted">' + won(dn.mtd - dn.prevMtd) + '</span></div>' : '')
     + (up ? '<div><b>' + esc(up.media) + '</b> ' + chg(up.mtd, up.prevMtd) + ' <span class="muted">+' + won(up.mtd - up.prevMtd) + '</span></div>' : '') + '</div></div>';
-  return h + '</div>' + gfaSummary(x, label);
+  return h + '</div>' + gfaSummary(x, label, sa);
 }
 /* 오늘 점검: GFA 매출만 따로 — 이번 달 누적 vs 지난달 같은 기간 + 계정별 증감(크게 준 곳이 위). 이미 받은 실적(perf)만 씀 */
-function gfaSummary(x, label) {
+function gfaSummary(x, label, sa) {
+  // 계정 이름 → 광고센터 바로가기. GFA 계정 번호 = 광고센터 광고계정 번호(실제 주소로 확인 2026-12-04).
+  // 관리계정 번호는 네이버 점검 결과의 같은 계정 것을 쓰고(팀원 화면은 본인 번호), 거기 없는 계정은 가장 흔한 번호로.
+  var via = {}, cnt = {}, common = '';
+  (sa || []).forEach(function (a) { var m = a.accessManagerAccountNo; if (!m) return; via[String(a.adAccountNo)] = m; cnt[m] = (cnt[m] || 0) + 1; if (!common || cnt[m] > cnt[common]) common = m; });
+  var link = function (a) {
+    var id = String(a.id || ''); if (!/^\d+$/.test(id)) return esc(a.name);
+    var m = via[id] || common;
+    return '<a href="https://ads.naver.com/manage/ad-accounts/' + id + '/dashboard' + (m ? '?accessManagerAccountNo=' + m : '') + '" target="_blank" rel="noopener">' + esc(a.name) + '</a>';
+  };
   var isG = function (m) { return /GFA/i.test(String(m || '')); };
   var g = (x.media || []).filter(function (m) { return isG(m.media); });
   if (!g.length) return '';
@@ -858,7 +867,7 @@ function gfaSummary(x, label) {
     + (dn[0] ? ' · 가장 크게 준 곳 <b class="down">' + esc(dn[0].name) + ' ' + won(dn[0].mtd - dn[0].prevMtd) + '</b>' : '') : ' <span class="muted">지난달 일별 데이터 없음</span>');
   var rows = acc.map(function (a) {
     var d = a.mtd - a.prevMtd;
-    return '<tr><td>' + esc(a.name) + '</td><td class="num">' + won(a.mtd) + '</td><td class="num">' + won(a.prevMtd) + '</td><td class="num">'
+    return '<tr><td>' + link(a) + '</td><td class="num">' + won(a.mtd) + '</td><td class="num">' + won(a.prevMtd) + '</td><td class="num">'
       + (a.prevMtd ? chg(a.mtd, a.prevMtd) : '<span class="muted">신규</span>') + '</td><td class="num ' + (d < 0 ? 'down' : d > 0 ? 'up' : '') + '">' + (d > 0 ? '+' : '') + won(d) + '</td></tr>';
   }).join('');
   return '<div style="margin-bottom:16px">' + fold(esc(label) + ' GFA 매출 ' + md(x.month + '-01') + '~' + md(x.latest), sum,
@@ -871,7 +880,7 @@ function viewCheck() {
   var whoName = !isLead() ? B.me.name : who ? (B.members.filter(function (m) { return m.email === who; })[0] || {}).name || '' : '팀 전체';
   Promise.all([call('checkView', { email: who }), soft(call('perf', { email: isLead() ? who || '' : '' }), null),   // 미리 받아 둔 것과 같은 열쇠로(바로 뜨게)
     soft(call('goalList', { email: isLead() ? who || '' : B.me.email }), []), soft(call('noticeList'), [])]).then(function (r) {
-    var d = r[0], top = pinnedNotices(r[3]) + monthSummary(r[1], r[2], whoName);
+    var d = r[0], top = pinnedNotices(r[3]) + monthSummary(r[1], r[2], whoName, d.empty ? [] : (d.data.accounts || []));
     var acc = d.empty ? [] : (d.data.accounts || []);
     var lv = function (a, l) { return (a.alerts || []).some(function (x) { return x.level === l; }); };
     var urgent = acc.filter(function (a) { return lv(a, 'urgent'); }).length;
