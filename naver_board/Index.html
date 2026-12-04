@@ -120,6 +120,7 @@
   details.fold>summary .sum{color:var(--ink2);font-weight:500;font-size:var(--fs-sm);flex:1}
   details.fold>summary .open{color:var(--g600);font-weight:700;font-size:var(--fs-sm)}
   details.fold>.in{padding:0 20px 18px}
+  @media(max-width:640px){details.fold>summary{flex-wrap:wrap;gap:6px 10px;padding:14px 16px}details.fold>summary b{flex:1}details.fold>summary .sum{order:3;flex:0 0 100%;line-height:1.6}details.fold>.in{padding:0 16px 16px}}
 
   /* 지금 할 일 줄 */
   .todo-strip{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
