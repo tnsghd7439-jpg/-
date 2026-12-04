@@ -357,6 +357,9 @@ function json_(obj) {
 /** 처음 한 번 실행: 시트를 만들고, 실행한 사람을 팀장으로 등록합니다. 여러 번 실행해도 안전합니다. */
 function setup() {
   const ss = SpreadsheetApp.getActive();
+  // 화면에서 누구나 부를 수 있는 함수라, 팀원이 이미 있으면 팀장만 실행할 수 있습니다(처음 설치는 그대로).
+  const team = ss.getSheetByName('팀원');
+  if (team && team.getLastRow() > 1) needLead_(me_());
   Object.keys(SCHEMA).forEach(function (name) {
     let sh = ss.getSheetByName(name);
     if (!sh) sh = ss.insertSheet(name);

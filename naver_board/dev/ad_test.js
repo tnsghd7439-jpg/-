@@ -196,8 +196,11 @@ const path = require('path');
 
   // 화면: 목록 → 메모 저장 → 보고문 창(파일 올리기·복사)
   await p.screenshot({ path: dir + '/ad_pc.png', fullPage: true });
-  await p.fill('#am_t0', '충전 요청 드림'); await p.press('#am_t0', 'Enter'); await p.waitForTimeout(500);
-  ok('화면에서 메모 저장', await p.evaluate(() => AD.memos.some(m => m.text === '충전 요청 드림')), await p.textContent('#toast'));
+  await p.fill('#am_t1', '옆 카드에 쓰던 글');
+  await p.fill('#am_t0', '충전 요청 드림'); await p.press('#am_t0', 'Enter');
+  ok('메모는 응답 전에 바로 보이고 다른 카드에 쓰던 글이 남음', await p.evaluate(() => /충전 요청 드림/.test(document.querySelector('.ad-card').textContent) && document.getElementById('am_t1').value === '옆 카드에 쓰던 글' && document.getElementById('am_t0').value === ''));
+  await p.waitForTimeout(500); await p.fill('#am_t1', '');
+  ok('화면에서 메모 저장', await p.evaluate(() => AD.memos.some(m => m.text === '충전 요청 드림' && m.id) && rows_('광고메모').some(x => x['내용'] === '충전 요청 드림')), await p.textContent('#toast'));
   const idx = await p.evaluate(() => AD.list.findIndex(a => a.customerId === '3000001'));
   await p.evaluate((i) => adReport(i), idx); await p.waitForTimeout(300);
   await p.setInputFiles('#rp_file', { name: '변경이력.csv', mimeType: 'text/csv', buffer: Buffer.from(csv, 'utf8') }); await p.waitForTimeout(500);
@@ -205,6 +208,17 @@ const path = require('path');
   await p.screenshot({ path: dir + '/ad_report_pc.png' });
   await p.fill('.rp-ask input', '신상품 노출 확보'); await p.press('.rp-ask input', 'Tab'); await p.waitForTimeout(300);
   ok('창에서 이유 입력', /신상품 노출 확보로/.test(await p.inputValue('#rp_text')));
+  { // 직접 고친 글은 묻고 나서만 덮어씀
+    let asked = 0, yes = false; const h = d => { asked++; yes ? d.accept() : d.dismiss(); }; p.on('dialog', h);
+    const before = await p.inputValue('#rp_text');
+    await p.fill('#rp_text', before + '\n직접 고친 줄'); await p.click('text=다른 표현으로'); await p.waitForTimeout(200);
+    const kept = /직접 고친 줄/.test(await p.inputValue('#rp_text'));
+    yes = true; await p.click('text=다른 표현으로'); await p.waitForTimeout(200);
+    const gone = !/직접 고친 줄/.test(await p.inputValue('#rp_text'));
+    await p.click('text=다른 표현으로'); await p.waitForTimeout(200);
+    p.off('dialog', h);
+    ok('고친 글은 확인 뒤에만 바뀌고, 안 고쳤으면 묻지 않음', kept && gone && asked === 2, kept + '/' + gone + '/' + asked);
+  }
   await p.click('text=복사'); await p.waitForTimeout(300);
   ok('복사 버튼', /복사했어요|직접 선택/.test(await p.textContent('#toast')), await p.textContent('#toast'));
   await p.click('text=조정 내용 메모로 남기기'); await p.waitForTimeout(500);
