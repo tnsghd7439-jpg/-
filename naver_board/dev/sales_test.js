@@ -62,6 +62,11 @@ const { chromium } = require('playwright');
   await q.evaluate(() => { closeModal(); go('check'); }); await q.waitForTimeout(900);
   const lc = await q.evaluate(() => [...document.querySelectorAll('#view .stats .stat')].map(e => e.textContent.replace(/\s+/g, ' ').slice(0, 70)));
   ok('팀장: 팀 전체 이번 달 누적·지난달 같은 기간', /팀 전체 이번 달 누적/.test(lc[0] || '') && /지난달 같은 기간/.test(lc[0] || ''), lc[0]);
+  const gf = await q.evaluate(() => { const v = document.getElementById('view'), f = [...v.querySelectorAll('details.fold')].find(e => /GFA 매출/.test(e.textContent));
+    return { head: v.querySelector('.head').textContent.replace(/\s+/g, ' ').slice(0, 60), sum: f ? f.querySelector('summary').textContent.replace(/\s+/g, ' ').slice(0, 90) : '',
+      rows: f ? f.querySelectorAll('tr').length - 1 : 0, onlyGfa: f ? [...f.querySelectorAll('tr')].length > 1 : false }; });
+  ok('오늘 점검 제목에 (네이버/GFA) 범위 표시', /\(네이버\/GFA\)/.test(gf.head) && /네이버 검색광고·GFA 계정만/.test(gf.head), gf.head);
+  ok('팀장: GFA 매출 요약 + 계정별 증감', /팀 전체 GFA 매출/.test(gf.sum) && /지난달 같은 기간/.test(gf.sum) && gf.rows > 0, gf.sum + ' · 계정 ' + gf.rows + '줄');
   await q.screenshot({ path: dir + '/s_check_lead.png' });
   await q.evaluate(() => { ST.checkWho = 'a@mymp.co.kr'; viewCheck(); }); await q.waitForTimeout(700);
   ok('팀장: 팀원을 고르면 그 팀원 수치', /팀원A 이번 달 누적/.test(await q.evaluate(() => (document.querySelector('#view .stats .stat') || {}).textContent || '')));

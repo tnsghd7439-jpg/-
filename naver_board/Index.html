@@ -834,7 +834,7 @@ function monthSummary(perf, goals, label) {
   });
   var up = (x.media || []).filter(function (m) { return m.mtd > m.prevMtd; }).sort(function (a, b) { return (b.mtd - b.prevMtd) - (a.mtd - a.prevMtd); })[0];
   var dn = (x.media || []).filter(function (m) { return m.mtd < m.prevMtd; }).sort(function (a, b) { return (a.mtd - a.prevMtd) - (b.mtd - b.prevMtd); })[0];
-  var h = '<div class="stats" style="margin-bottom:16px"><div class="stat"><div class="l">' + esc(label) + ' 이번 달 누적 ' + md(x.month + '-01') + '~' + md(x.latest) + '</div><div class="v">' + won(x.mtd) + '</div><div class="d">'
+  var h = '<div class="stats" style="margin-bottom:16px"><div class="stat"><div class="l">' + esc(label) + ' 이번 달 누적(전체 매체) ' + md(x.month + '-01') + '~' + md(x.latest) + '</div><div class="v">' + won(x.mtd) + '</div><div class="d">'
     + (x.hasPrev ? chg(x.mtd, x.prevMtd) + ' <span class="muted">지난달 같은 기간 ' + won(x.prevMtd) + '</span>' : '<span class="muted">지난달 일별 데이터 없음</span>') + '</div></div>';
   h += '<div class="stat"><div class="l">이번 달 매출 목표 달성률</div>' + (tgt
     ? '<div class="v' + (done >= tgt ? ' up' : '') + '">' + (Math.round(done / tgt * 1000) / 10) + '%</div><div class="d"><span class="muted">목표 ' + won(tgt) + ' 중 ' + won(done) + '</span></div>'
@@ -842,7 +842,27 @@ function monthSummary(perf, goals, label) {
   if (x.hasPrev && (up || dn)) h += '<div class="stat"><div class="l">매체별 변화(지난달 같은 기간 대비)</div><div class="d" style="margin-top:6px">'
     + (dn ? '<div><b>' + esc(dn.media) + '</b> ' + chg(dn.mtd, dn.prevMtd) + ' <span class="muted">' + won(dn.mtd - dn.prevMtd) + '</span></div>' : '')
     + (up ? '<div><b>' + esc(up.media) + '</b> ' + chg(up.mtd, up.prevMtd) + ' <span class="muted">+' + won(up.mtd - up.prevMtd) + '</span></div>' : '') + '</div></div>';
-  return h + '</div>';
+  return h + '</div>' + gfaSummary(x, label);
+}
+/* 오늘 점검: GFA 매출만 따로 — 이번 달 누적 vs 지난달 같은 기간 + 계정별 증감(크게 준 곳이 위). 이미 받은 실적(perf)만 씀 */
+function gfaSummary(x, label) {
+  var isG = function (m) { return /GFA/i.test(String(m || '')); };
+  var g = (x.media || []).filter(function (m) { return isG(m.media); });
+  if (!g.length) return '';
+  var mtd = 0, prev = 0; g.forEach(function (m) { mtd += m.mtd; prev += m.prevMtd; });
+  var acc = (x.accounts || []).filter(function (a) { return isG(a.media) && (a.mtd || a.prevMtd); })
+    .sort(function (a, b) { return (a.mtd - a.prevMtd) - (b.mtd - b.prevMtd); });
+  var dn = acc.filter(function (a) { return a.mtd < a.prevMtd; }), up = acc.filter(function (a) { return a.mtd > a.prevMtd; });
+  var sum = won(mtd) + (x.hasPrev ? ' ' + chg(mtd, prev) + ' <span class="muted">지난달 같은 기간 ' + won(prev) + '</span> · 줄어든 ' + dn.length + '곳 · 늘어난 ' + up.length + '곳'
+    + (dn[0] ? ' · 가장 크게 준 곳 <b class="down">' + esc(dn[0].name) + ' ' + won(dn[0].mtd - dn[0].prevMtd) + '</b>' : '') : ' <span class="muted">지난달 일별 데이터 없음</span>');
+  var rows = acc.map(function (a) {
+    var d = a.mtd - a.prevMtd;
+    return '<tr><td>' + esc(a.name) + '</td><td class="num">' + won(a.mtd) + '</td><td class="num">' + won(a.prevMtd) + '</td><td class="num">'
+      + (a.prevMtd ? chg(a.mtd, a.prevMtd) : '<span class="muted">신규</span>') + '</td><td class="num ' + (d < 0 ? 'down' : d > 0 ? 'up' : '') + '">' + (d > 0 ? '+' : '') + won(d) + '</td></tr>';
+  }).join('');
+  return '<div style="margin-bottom:16px">' + fold(esc(label) + ' GFA 매출 ' + md(x.month + '-01') + '~' + md(x.latest), sum,
+    acc.length ? '<table class="tbl"><tr><th>계정</th><th class="num">이번 달 누적</th><th class="num">지난달 같은 기간</th><th class="num">증감률</th><th class="num">증감액</th></tr>' + rows + '</table>'
+      : '<div class="muted">GFA 매출이 있는 계정이 없습니다.</div>') + '</div>';
 }
 function viewCheck() {
   var who = isLead() ? ST.checkWho : '';
@@ -857,16 +877,16 @@ function viewCheck() {
     var warnN = acc.filter(function (a) { return !lv(a, 'urgent') && lv(a, 'warn'); }).length;
     var it = d.intra || {}, miss = (it.missing || []).length, fee = (it.fees || []).length, trn = (it.transfers || []).length;
     var spend = acc.reduce(function (t, a) { return t + (Number(a.yesterday) || 0); }, 0);
-    var h = '<div class="head"><div><h2>오늘 점검</h2><p>' + (d.empty ? '' : esc((d.data.baseDate || '').slice(5).replace('-', '/')) + ' 광고비 기준 · ' + esc(d.updatedAt || '') + ' 수집 · ') + '계정명·캠페인을 누르면 네이버 광고센터로 이동합니다</p></div>'
+    var h = '<div class="head"><div><h2>오늘 점검 <span class="muted" style="font-size:.7em;font-weight:600">(네이버/GFA)</span></h2><p>네이버 검색광고·GFA 계정만 점검합니다. 다른 매체는 <button class="linkbtn" onclick="go(\'perf\')">계정별 실적</button>에서 보세요.<br>' + (d.empty ? '' : esc((d.data.baseDate || '').slice(5).replace('-', '/')) + ' 광고비 기준 · ' + esc(d.updatedAt || '') + ' 수집 · ') + '계정명·캠페인을 누르면 네이버 광고센터로 이동합니다</p></div>'
       + (isLead() ? '<select style="width:auto" onchange="ST.checkWho=this.value;viewCheck()">' + memberOpts(who, true) + '</select>' : '') + '</div>';
     h += top;
     h += '<div class="row" style="justify-content:space-between;align-items:flex-end;margin-bottom:16px"><div class="todo-strip" style="margin:0">'
       + '<div class="ts' + (urgent ? ' bad' : '') + '"><b>' + urgent + '</b><span>긴급<br><span style="font-weight:500">오늘 광고 멈춤</span></span></div>'
       + '<div class="ts' + (warnN ? ' warn' : '') + '"><b>' + warnN + '</b><span>주의<br><span style="font-weight:500">이번 주 안에</span></span></div>'
       + '<div class="ts"><b style="color:var(--ink)">' + (miss + fee + trn) + '</b><span>인트라 점검<br><span style="font-weight:500">정보 누락 ' + miss + ' · 신규·이관 ' + trn + '</span></span></div></div>'
-      + (acc.length ? '<div style="text-align:right"><div class="small muted">어제 ' + (who ? '' : '팀 전체 ') + '광고비</div><div style="font-size:26px;font-weight:800;color:var(--g900)">' + spend.toLocaleString() + '원</div></div>' : '') + '</div>';
+      + (acc.length ? '<div style="text-align:right"><div class="small muted">어제 ' + (who ? '' : '팀 전체 ') + '네이버 검색광고비</div><div style="font-size:26px;font-weight:800;color:var(--g900)">' + spend.toLocaleString() + '원</div></div>' : '') + '</div>';
     h += intraBlock(d.intra);
-    if (d.empty) h += '<div class="empty" style="margin-top:12px"><b>네이버 SA 점검 결과가 아직 없어요</b>매일 아침 자동 수집이 끝나면 여기에 계정 점검이 나옵니다.</div>';
+    if (d.empty) h += '<div class="empty" style="margin-top:12px"><b>네이버 검색광고·GFA 점검 결과가 아직 없어요</b>매일 아침 자동 수집이 끝나면 여기에 계정 점검이 나옵니다.</div>';
     else h += '<iframe id="saFrame" title="네이버 SA 점검" style="width:100%;border:0;min-height:600px;display:block;margin-top:12px"></iframe>';
     $('view').innerHTML = h;
     if (d.empty) return;
@@ -1653,7 +1673,7 @@ function viewAd() {
     var n = [0, 0, 0, 0, 0]; live.forEach(function (a) { n[adRank(a)]++; });
     var spend = live.reduce(function (t, a) { return t + (Number(a.yesterday) || 0); }, 0);
     var h = '<div class="head"><div><h2>광고 관리</h2><p>' + (d.baseDate ? esc(md(d.baseDate)) + ' 광고비 기준 · ' : '') + '내 담당 네이버 검색광고를 급한 순서로 봅니다. 계정명·캠페인을 누르면 광고센터로 이동해요. 원보드는 광고를 바꾸지 않습니다.</p></div></div>';
-    if (d.empty) { $('view').innerHTML = h + '<div class="empty"><b>네이버 SA 점검 결과가 아직 없어요</b>매일 아침 자동 수집이 끝나면 여기에 내 담당 계정이 나옵니다.</div>'; return; }
+    if (d.empty) { $('view').innerHTML = h + '<div class="empty"><b>네이버 검색광고·GFA 점검 결과가 아직 없어요</b>매일 아침 자동 수집이 끝나면 여기에 내 담당 계정이 나옵니다.</div>'; return; }
     if (!d.accounts.length) { $('view').innerHTML = h + '<div class="empty"><b>내 담당으로 잡힌 네이버 검색광고 계정이 없어요</b>오늘 점검 탭에서 담당자 이름이 맞게 나오는지 확인해 주세요.</div>'; return; }
     h += '<div class="row" style="justify-content:space-between;align-items:flex-end;margin-bottom:16px"><div class="todo-strip" style="margin:0">'
       + '<div class="ts' + (n[0] ? ' bad' : '') + '"><b>' + n[0] + '</b>비즈머니 부족</div>'
