@@ -347,7 +347,7 @@
 /* ───────── 공통 ───────── */
 var B = null;            // bootstrap 데이터
 var CUR = null;          // 현재 탭
-var ST = { taskWho: '', salesGrade: '전체', salesDue: '전체', salesOpen: true, planWho: '', calMonth: '', calWho: '', calDay: '', perfWho: '', guideMedia: '', noticeFilter: '전체' };
+var ST = { checkWho: '', taskWho: '', salesGrade: '전체', salesDue: '전체', salesOpen: true, planWho: '', calMonth: '', calWho: '', calDay: '', perfWho: '', guideMedia: '', noticeFilter: '전체' };
 var HOUR = 60 * 60 * 1000;
 
 /* 빠른 화면: 읽기 요청은 마지막 결과를 먼저 보여주고(이 PC에 저장), 뒤에서 새로 받아 바뀌었으면 다시 그림.
@@ -370,8 +370,11 @@ function cclear() {
   try { Object.keys(localStorage).forEach(function (k) { if (k.indexOf('oc') === 0 && k.indexOf(':') > 0) localStorage.removeItem(k); }); } catch (e) {}
 }
 var _redraw;
+var USES = { check: ['checkView', 'perf', 'goalList', 'noticeList'], perf: ['perf'], plan: ['goalList', 'failureList', 'today'], notice: ['noticeList', 'mediaNoticeList'],
+  calendar: ['calendar'], solution: ['solutions'], guide: ['guideList'], admin: ['teamStats', 'usageStats'], ad: ['adList'] };
 function freshArrived(a) {
   if (a === 'bootstrap') return;  // start()가 따로 처리
+  if (USES[CUR] && USES[CUR].indexOf(a) < 0) return;   // 지금 화면이 쓰지 않는 요청이면 다시 그리지 않음(펼친 줄·스크롤 유지)
   clearTimeout(_redraw);
   _redraw = setTimeout(function () {
     var ae = document.activeElement;
@@ -381,19 +384,27 @@ function freshArrived(a) {
     setTimeout(function () { try { window.scrollTo(0, y); } catch (e) {} }, 60);
   }, 150);
 }
+var INFLIGHT = {};   // 진행 중인 같은 요청은 하나로 합침(두 번 누르기·겹친 미리 받기)
+function once(k, make) {
+  if (INFLIGHT[k]) return INFLIGHT[k];
+  var done = function () { delete INFLIGHT[k]; };
+  var p = INFLIGHT[k] = make(); p.then(done, done);
+  return p;
+}
 function call(action, payload) {
+  var k = ckey(action, payload);
   if (!READS[action]) {
     var write = /(Save|Delete|Done|Ack|Undo|Talked|Review|Import)$/.test(action);
-    return net(action, payload).then(function (d) { if (write) cclear(); return d; });
+    return once(k, function () { return net(action, payload).then(function (d) { if (write) cclear(); return d; }); });
   }
-  var k = ckey(action, payload), c = cget(k);
+  var c = cget(k);
   if (c && Date.now() - c.at < FRESH_MS) return Promise.resolve(c.d);
-  var p = net(action, payload).then(function (d) {
+  var p = once(k, function () { return net(action, payload).then(function (d) {
     var changed = !c || JSON.stringify(c.d) !== JSON.stringify(d);
     cput(k, action, d);
     if (c && changed) freshArrived(action);
     return d;
-  });
+  }); });
   if (c) { p.catch(function () {}); return Promise.resolve(c.d); }
   return p;
 }
@@ -402,9 +413,11 @@ function net(action, payload) {
     google.script.run
       .withSuccessHandler(function (t) { var r = JSON.parse(t); r.ok ? res(r.data) : rej(new Error(r.error)); })
       .withFailureHandler(function (e) { rej(e); })
-      .api(action, payload || {});
+      .api(action, payload || {}, !!(OWNER[action] && OWNER[action] !== CUR));
   });
 }
+/* 이 요청이 '어느 탭을 연 것'으로 세어지는지. 다른 탭에서 뒤로 받는 것은 이용 횟수에 넣지 않음 */
+var OWNER = { perf: 'perf', checkView: 'check', goalList: 'plan', noticeList: 'notice', solutions: 'solution', guideList: 'guide', calendar: 'calendar', teamStats: 'admin', adList: 'ad' };
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
 function $(id) { return document.getElementById(id); }
 function isLead() { return B && B.me.role === 'lead'; }
@@ -448,6 +461,18 @@ function start() {
     if (!shown) $('view').innerHTML = '<div class="fatal">' + esc(e.message || e) + '</div>';
   });
   setInterval(function () { nudge(false); }, HOUR);
+  setInterval(dayCheck, 5 * 60 * 1000);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) dayCheck(); });
+}
+/** 창을 밤새 열어 두면 '오늘'이 어제로 남는다 → 날짜(한국 시간)가 바뀌었으면 처음 데이터를 새로 받음 */
+function kstToday() { return new Date(Date.now() + 9 * HOUR).toISOString().slice(0, 10); }
+function dayCheck() {
+  if (!B || !B.today || kstToday() <= B.today || window._dayBusy) return;
+  var ae = document.activeElement;
+  if (($('modal') && !$('modal').hidden) || (ae && /INPUT|SELECT|TEXTAREA/.test(ae.tagName))) return;   // 쓰는 중이면 다음 기회에
+  window._dayBusy = 1;
+  net('bootstrap', {}).then(function (d) { window._dayBusy = 0; if (d.today === B.today) return; cclear(); cput(ckey('bootstrap'), 'bootstrap', d); B = d; drawHead(); drawTabs(); if (CUR) go(CUR); },
+    function () { window._dayBusy = 0; });
 }
 function drawHead() {
   var d = B, dd = new Date(d.today + 'T00:00:00Z');
@@ -880,6 +905,7 @@ function viewCheck() {
   var whoName = !isLead() ? B.me.name : who ? (B.members.filter(function (m) { return m.email === who; })[0] || {}).name || '' : '팀 전체';
   Promise.all([call('checkView', { email: who }), soft(call('perf', { email: isLead() ? who || '' : '' }), null),   // 미리 받아 둔 것과 같은 열쇠로(바로 뜨게)
     soft(call('goalList', { email: isLead() ? who || '' : B.me.email }), []), soft(call('noticeList'), [])]).then(function (r) {
+    if (CUR !== 'check') return;   // 그 사이 다른 탭으로 옮겼으면 그리지 않음
     var d = r[0], top = pinnedNotices(r[3]) + monthSummary(r[1], r[2], whoName, d.empty ? [] : (d.data.accounts || []));
     var acc = d.empty ? [] : (d.data.accounts || []);
     var lv = function (a, l) { return (a.alerts || []).some(function (x) { return x.level === l; }); };
@@ -902,7 +928,7 @@ function viewCheck() {
     if (d.empty) return;
     var json = JSON.stringify(d.data).replace(/</g, '\\u003c');
     var f = $('saFrame');
-    f.srcdoc = d.template.replace('/*__DATA__*/null', json).replace('</head>', SA_SKIN + '</head>');
+    f.srcdoc = d.template.replace('/*__DATA__*/null', function () { return json; }).replace('</head>', SA_SKIN + '</head>');
     clearInterval(window._saFit);
     window._saFit = setInterval(function () {
       if (CUR !== 'check' || !document.body.contains(f)) return clearInterval(window._saFit);
@@ -963,12 +989,13 @@ function ackAll(ids) {
   // 누르면 바로 닫음(서버 응답을 기다리지 않음). 저장이 실패하면 알려 주고, 다음 알림 때 다시 뜸
   closeModal(); toast('확인했어요');
   if (B.badges) { B.badges.unread = 0; drawTabs(); }
-  call('noticeAck', { ids: ids }).then(function (b) { B.badges = b; drawTabs(); if (CUR === 'notice') viewNotice(); else if (CUR === 'check') viewCheck(); })
+  call('noticeAck', { ids: ids }).then(function (b) { B.badges = b; drawTabs(); if (CUR === 'notice') viewNotice(); })
     .catch(function (e) { toast('확인을 저장하지 못했어요. 잠시 뒤 다시 눌러 주세요. (' + (e && e.message || e) + ')', true); });
 }
 
 function viewNotice() {
   Promise.all([call('noticeList'), call('mediaNoticeList')]).then(function (r) {
+    if (CUR !== 'notice') return;   // 그 사이 다른 탭으로 옮겼으면 그리지 않음
     var list = r[0], media = r[1];
     window._notices = list; window._media = media;
     var f = ST.noticeFilter;
@@ -1063,6 +1090,7 @@ function viewPlan() {
   var own = !isLead() || !who || who === B.me.email;
   var jobs = [call('goalList', { email: who }), call('failureList', { email: who, all: !isLead() }), Promise.resolve([]), own ? call('today') : Promise.resolve(null)];
   Promise.all(jobs).then(function (r) {
+    if (CUR !== 'plan') return;   // 그 사이 다른 탭으로 옮겼으면 그리지 않음
     var goals = r[0], fails = r[1], tasks = r[2], tday = r[3];
     window._tasks = tasks;
     window._goals = goals;
@@ -1143,9 +1171,10 @@ function goalCard(g) {
     + '<div class="row" style="justify-content:space-between;margin-top:10px"><span><b style="font-size:18px">' + amt(g.achieved, g.unit) + '</b> <span class="muted">/ ' + amt(g.target, g.unit) + ' · ' + g.rate + '%</span></span>' + (pace ? '<b class="small">' + pace + '</b>' : '') + '</div>'
     + '<div class="bar' + (behind ? ' behind' : '') + '"><i style="width:' + Math.min(100, g.rate) + '%"></i>' + (g.status === '승인' ? '<b style="left:' + exp + '%" title="오늘까지 해야 할 양"></b>' : '') + '</div>'
     + '<div class="small muted">달성 ' + g.ok + '일 · 실패 ' + g.fail + '일' + (g.talkPending ? ' · <span class="down">소통 대기 ' + g.talkPending + '</span>' : '') + '</div>'
-    + (g.comment ? '<div class="pop small" style="margin-top:10px"><b>' + esc(g.reviewer) + '</b> ' + esc(g.comment) + '</div>' : '')
+    + (g.comment ? '<div class="pop small gcmt" style="margin-top:10px;white-space:pre-wrap"><b>팀장 코멘트</b> <span class="muted">' + esc(g.reviewer || '') + (g.reviewedAt ? ' · ' + esc(md(String(g.reviewedAt).slice(0, 10))) : '') + '</span>\n' + esc(g.comment) + '</div>' : '')
     + '<div class="row" style="margin-top:12px;padding-top:12px;border-top:1px solid var(--line2)">' + main
     + (g.plan ? '<button class="linkbtn small" style="text-decoration:none" onclick="this.closest(\'.goal\').querySelector(\'.plan\').hidden^=1">계획 보기</button>' : '')
+    + (isLead() ? '<button class="linkbtn small" style="text-decoration:none" onclick="goalComment(\'' + g.id + '\')">' + (g.comment ? '코멘트 수정' : '코멘트 쓰기') + '</button>' : '')
     + (menu.length ? '<details class="kebab" style="margin-left:auto"><summary class="btn sm more">···</summary><div class="menu">' + menu.join('') + '</div></details>' : '') + '</div>'
     + (g.plan ? '<div class="plan body small" hidden>' + esc(g.plan) + '</div>' : '')
     + '</div>';
@@ -1197,6 +1226,17 @@ function goalSave(id) {
 }
 function goalDel(id) { if (!confirm('이 목표와 일일 기록을 모두 삭제할까요?')) return; call('goalDelete', { id: id }).then(function () { toast('삭제했어요'); viewPlan(); refreshBadges(); }).catch(fail); }
 function review(id, d, comment) { call('goalReview', { id: id, decision: d, comment: comment || '' }).then(function () { closeModal(); toast(d === '승인' ? '승인했어요' : d === '반려' ? '반려했어요' : '처리했어요'); viewPlan(); refreshBadges(); }).catch(fail); }
+function goalComment(id) {
+  var g = goalById(id) || {};
+  openModal('<h3>팀장 코멘트</h3><p class="muted small" style="margin:4px 0 0">' + esc(g.who || '') + ' · ' + esc(g.title || '') + '</p>'
+    + '<label class="f" style="margin-top:12px"><span>팀원이 목표 카드에서 바로 봅니다. 비우고 저장하면 지워집니다.</span><textarea id="gc_c" rows="5">' + esc(g.comment || '') + '</textarea></label>'
+    + '<div class="actions"><button class="btn ghost" onclick="closeModal()">취소</button><button class="btn pri" onclick="goalCommentSave(\'' + id + '\')">저장</button></div>');
+}
+function goalCommentSave(id) {
+  var c = val('gc_c');
+  closeModal();   // 응답을 기다리지 않고 닫습니다
+  call('goalCommentSave', { id: id, comment: c }).then(function () { toast(c.trim() ? '코멘트를 남겼어요' : '코멘트를 지웠어요'); if (CUR === 'plan') viewPlan(); }).catch(fail);
+}
 function rejectForm(id) {
   openModal('<h3>반려 사유</h3><label class="f" style="margin-top:12px"><span>팀원이 무엇을 고치면 될지 적어주세요</span><textarea id="r_c"></textarea></label>'
     + '<div class="actions"><button class="btn ghost" onclick="closeModal()">취소</button><button class="btn no" onclick="review(\'' + id + '\',\'반려\',val(\'r_c\'))">반려</button></div>');
@@ -1213,7 +1253,7 @@ function checkForm(goalId, result) {
     + '<div class="actions"><button class="btn ghost" onclick="closeModal()">취소</button><button class="btn ' + (fail ? 'no' : 'ok') + '" onclick="checkSave(\'' + goalId + '\',\'' + result + '\')">' + (fail ? '실패로 기록' : '달성으로 기록') + '</button></div>');
 }
 function checkSave(goalId, result) {
-  call('checkSave', { goalId: goalId, date: B.today, result: result, amount: val('c_amt'), reason: val('c_reason'), memo: val('c_memo') })
+  call('checkSave', { goalId: goalId, result: result, amount: val('c_amt'), reason: val('c_reason'), memo: val('c_memo') })
     .then(function () { closeModal(); toast('기록했어요'); viewPlan(); refreshBadges(); }).catch(fail);
 }
 function checkUndo(id) { call('checkUndo', { id: id }).then(function () { toast('취소했어요'); viewPlan(); refreshBadges(); }).catch(fail); }
@@ -1280,6 +1320,7 @@ function viewCalendar() {
   if (!ST.calMonth) ST.calMonth = B.today.slice(0, 7);
   var who = isLead() ? ST.calWho : '';
   call('calendar', { month: ST.calMonth, email: who }).then(function (d) {
+    if (CUR !== 'calendar') return;   // 그 사이 다른 탭으로 옮겼으면 그리지 않음
     window._cal = d;
     var first = d.month + '-01';
     var a = first.split('-').map(Number), w = new Date(Date.UTC(a[0], a[1] - 1, 1)).getUTCDay();
@@ -1314,7 +1355,7 @@ function viewCalendar() {
         .concat(dl.map(function (e) { return '<span class="ev 마감">마감 ' + esc(e.title) + '</span>'; }))
         .concat(mdl.length > 1 ? ['<span class="ev 매체">매체 신청마감 ' + mdl.length + '건</span>']
           : mdl.map(function (e) { return '<span class="ev 매체" title="' + esc(e.title) + '">' + esc(e.media) + ' · ' + esc(e.title) + '</span>'; }));
-      h += '<button class="day' + (day.slice(0, 7) !== d.month ? ' out' : '') + (day === B.today ? ' today' : '') + (day === ST.calDay ? ' sel' : '') + '" onclick="ST.calDay=\'' + day + '\';viewCalendar()">'
+      h += '<button class="day' + (day.slice(0, 7) !== d.month ? ' out' : '') + (day === B.today ? ' today' : '') + (day === ST.calDay ? ' sel' : '') + '" data-day="' + day + '" onclick="calPick(\'' + day + '\')">'
         + '<span class="dn' + (i % 7 === 0 ? ' sun' : '') + '">' + Number(day.slice(8)) + '</span>' + items.slice(0, 3).join('') + (items.length > 3 ? '<span class="small muted">+' + (items.length - 3) + '</span>' : '')
         + (items.length ? '<span class="dot"></span>' : '')
         + (cks.length ? '<span class="ck">' + (o ? '<span class="o">✓' + o + '</span> ' : '') + (x ? '<span class="x">✗' + x + '</span>' : '') + '</span>' : '') + '</button>';
@@ -1358,15 +1399,21 @@ function eventForm(id, day) {
     + '<label class="f"><span>메모 (선택)</span><textarea id="e_memo">' + esc(e.memo) + '</textarea></label>'
     + '<div class="actions"><button class="btn ghost" onclick="closeModal()">취소</button><button class="btn pri" onclick="eventSave(\'' + (id || '') + '\')">저장</button></div>');
 }
+function calPick(day) {
+  ST.calDay = day;
+  [].forEach.call(document.querySelectorAll('#view .day'), function (b) { b.classList.toggle('sel', b.getAttribute('data-day') === day); });
+  dayDetail(day);
+}
 function eventSave(id) {
   call('eventSave', { id: id, type: val('e_type'), title: val('e_title'), start: val('e_start'), end: val('e_end'), time: val('e_time'), memo: val('e_memo'), who: val('e_who') })
-    .then(function () { closeModal(); toast('저장했어요'); ST.calDay = val('e_start') || ST.calDay; viewCalendar(); }).catch(fail);
+    .then(function () { var s = val('e_start'); closeModal(); toast('저장했어요'); ST.calDay = s || ST.calDay; viewCalendar(); }).catch(fail);
 }
 function eventDel(id) { if (!confirm('이 일정을 삭제할까요?')) return; call('eventDelete', { id: id }).then(function () { toast('삭제했어요'); viewCalendar(); }).catch(fail); }
 
 /* ───────── 솔루션 ───────── */
 function viewSolution() {
   call('solutions').then(function (d) {
+    if (CUR !== 'solution') return;   // 그 사이 다른 탭으로 옮겼으면 그리지 않음
     var h = '<div class="head"><div><h2>솔루션</h2><p>팀장이 만든 업무 프로그램입니다. 드라이브 폴더에 새 버전을 올리면 여기서 자동으로 최신 버전이 보입니다.</p></div>'
       + (d.configured ? '<a class="btn" href="' + esc(d.folderUrl) + '" target="_blank" rel="noopener">드라이브 폴더 열기</a>' : '') + '</div>';
     if (!d.configured) {
@@ -1391,6 +1438,7 @@ function viewSolution() {
 /* ───────── 매체별 가이드 ───────── */
 function viewGuide() {
   call('guideList').then(function (list) {
+    if (CUR !== 'guide') return;   // 그 사이 다른 탭으로 옮겼으면 그리지 않음
     window._guides = list;
     // 위쪽 탭: 맵핑(항상) · 세팅 · 문의 — 내용이 생기면 탭이 저절로 나타납니다
     var LABEL = { '맵핑 방법': '맵핑', '세팅 방법': '세팅', '문의 경로': '문의' };
@@ -1464,6 +1512,7 @@ function guideDel(id) { if (!confirm('이 가이드를 삭제할까요?')) retur
 function viewPerf() {
   var who = isLead() ? ST.perfWho : '';
   call('perf', { email: who }).then(function (d) {
+    if (CUR !== 'perf') return;   // 그 사이 다른 탭으로 옮겼으면 그리지 않음
     var h = '<div class="head"><div><h2>계정별 실적</h2><p>MP AI 기준 매체별·계정별 매출 변화와 AHI가 떨어질 신호를 매일 확인합니다. 금액은 공급가액(VAT 제외) 기준입니다.</p></div>'
       + (isLead() ? '<select style="width:auto" onchange="ST.perfWho=this.value;viewPerf()">' + memberOpts(who, true) + '</select>' : '') + '</div>';
     if (d.empty) {
@@ -1601,6 +1650,7 @@ function ahiBlock(a) {
 function viewAdmin() {
   var month = ST.adminMonth || B.today.slice(0, 7);
   Promise.all([call('teamStats', { month: month }), call('usageStats', { month: month })]).then(function (r) {
+    if (CUR !== 'admin') return;   // 그 사이 다른 탭으로 옮겼으면 그리지 않음
     var d = r[0], u = r[1];
     var h = '<div class="head"><div><h2>팀 현황</h2><p>팀장만 보는 화면입니다. 달성과 실패가 어디에 몰리는지 보고 팀원별로 관리 방식을 정하세요.</p></div>'
       + '<div class="row"><input type="month" style="width:auto" value="' + month + '" onchange="ST.adminMonth=this.value;viewAdmin()"></div></div>'
@@ -1676,6 +1726,7 @@ function adLooks(a) {
 function adMemos(cid) { return (AD.memos || []).filter(function (m) { return m.cid === String(cid); }); }
 function viewAd() {
   call('adList').then(function (d) {
+    if (CUR !== 'ad') return;   // 그 사이 다른 탭으로 옮겼으면 그리지 않음
     AD = d;
     var live = d.accounts.filter(adLive).sort(function (x, y) { return adRank(x) - adRank(y) || (y.avg7 || 0) - (x.avg7 || 0); });
     var rest = d.accounts.filter(function (a) { return !adLive(a); });

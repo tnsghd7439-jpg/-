@@ -15,6 +15,7 @@
   Sheet.prototype.getDataRange=function(){ return new Range(this,1,1,this.getLastRow(),this.getLastColumn()); };
   Sheet.prototype.appendRow=function(row){ window.__CALLS=(window.__CALLS||0)+1; this.trim(); this.d.push(row.map(v=>typeof v==='string'&&v[0]==="'"?v.slice(1):v)); };
   Sheet.prototype.deleteRow=function(i){ window.__CALLS=(window.__CALLS||0)+1; this.d.splice(i-1,1); };
+  Sheet.prototype.deleteRows=function(i,n){ window.__CALLS=(window.__CALLS||0)+1; this.d.splice(i-1,n); };
   Sheet.prototype.setFrozenRows=function(){};
   window.SpreadsheetApp={ getActive:()=>({ getSheetByName:n=>store[n]||null, insertSheet:n=>(store[n]=new Sheet(n)) }),
     // 다른 스프레드시트(영업노트_DB): 'NOTE:시트이름' 으로 보관

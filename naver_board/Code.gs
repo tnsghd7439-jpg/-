@@ -103,14 +103,15 @@ function doGet(e) {
 }
 
 /** 화면에서 google.script.run.api(action, payload) 로 부르는 단일 창구 */
-function api(action, payload) {
+function api(action, payload, quiet) {
   MEMO_ = {};
   try {
     const fn = ACTIONS[action];
     if (!fn) throw new Error('알 수 없는 요청입니다: ' + action);
     const me = me_();
     const data = fn(me, payload || {});
-    if (USAGE_TAB_[action]) useMark_(me.email, USAGE_TAB_[action]);
+    // quiet = 다른 화면이 뒤에서 미리 받는 요청(그 탭을 실제로 연 것이 아님) → 이용 횟수로 세지 않습니다
+    if (USAGE_TAB_[action] && !quiet) useMark_(me.email, USAGE_TAB_[action]);
     return JSON.stringify({ ok: true, data: data });
   } catch (err) {
     return JSON.stringify({ ok: false, error: String(err && err.message || err) });
@@ -196,14 +197,14 @@ function replaceIntraEvents_(sc) {
     return m ? m.email : '';
   };
   const rows = (sc.rows || []).filter(function (r) { return isDate_(r['시작일']); });
-  rows.forEach(function (r) {
+  insertMany_('일정', rows.map(function (r) {
     const type = ['외근', '근태', '개인'].indexOf(r['유형']) >= 0 ? r['유형'] : '근태';
-    insert_('일정', {
+    return {
       id: 'in' + uid_(), '유형': type, '제목': text_(r['제목'], 200), '시작일': r['시작일'],
       '종료일': isDate_(r['종료일']) ? r['종료일'] : r['시작일'], '시간': text_(r['시간'], 40),
       '대상': find(r['대상']), '작성자': '인트라넷', '메모': text_(r['메모'], 500),
-    });
-  });
+    };
+  }));
   return { removed: removed, added: rows.length };
 }
 
@@ -374,7 +375,9 @@ function setup() {
   });
   if (!settings_()['수집토큰']) update_('설정', '키', '수집토큰', { '값': Utilities.getUuid().replace(/-/g, '') });
   const email = (Session.getActiveUser().getEmail() || '').toLowerCase();
-  if (email && !rows_('팀원').some(function (r) { return low_(r['이메일']) === email; })) {
+  // 처음 설치(팀원이 한 명도 없을 때)에만 실행한 사람을 팀장으로 등록합니다.
+  // 화면에서 누구나 부를 수 있는 함수라, 팀원이 이미 있으면 새 사람을 넣지 않습니다(외부인이 팀장이 되는 것 방지).
+  if (email && !rows_('팀원').length) {
     insert_('팀원', { '이메일': email, '이름': email.split('@')[0], '역할': '팀장', '담당자명': '', '사용': 'Y' });
   }
   return '설치 완료';
@@ -461,10 +464,15 @@ function update_(name, key, id, patch) {
   const k = head.indexOf(key);
   for (let i = 1; i < vals.length; i++) {
     if (String(cell_(vals[i][k])) === String(id)) {
-      Object.keys(patch).forEach(function (p) {
-        const c = head.indexOf(p);
-        if (c >= 0) sh.getRange(i + 1, c + 1).setValue(safe_(patch[p]));
-      });
+      // 붙어 있는 칸끼리 묶어 한 번에 씁니다(칸마다 따로 쓰면 느림)
+      const cols = Object.keys(patch).map(function (p) { return [head.indexOf(p), safe_(patch[p])]; })
+        .filter(function (x) { return x[0] >= 0; }).sort(function (a, b) { return a[0] - b[0]; });
+      for (let a = 0; a < cols.length;) {
+        let b = a;
+        while (b + 1 < cols.length && cols[b + 1][0] === cols[b][0] + 1) b++;
+        sh.getRange(i + 1, cols[a][0] + 1, 1, b - a + 1).setValues([cols.slice(a, b + 1).map(function (x) { return x[1]; })]);
+        a = b + 1;
+      }
       return true;
     }
   }
@@ -476,11 +484,16 @@ function remove_(name, pred) {
   const sh = sheet_(name);
   const vals = sh.getDataRange().getValues();
   const head = vals[0];
-  let n = 0;
-  for (let i = vals.length - 1; i >= 1; i--) {
-    const o = {};
-    head.forEach(function (h, j) { o[h] = cell_(vals[i][j]); });
-    if (pred(o)) { sh.deleteRow(i + 1); n++; }
+  let n = 0, run = 0;   // run = 바로 아래부터 이어진 지울 줄 수(이어진 줄은 한 번에 지움)
+  for (let i = vals.length - 1; i >= 0; i--) {
+    let hit = false;
+    if (i >= 1) {
+      const o = {};
+      head.forEach(function (h, j) { o[h] = cell_(vals[i][j]); });
+      hit = !!pred(o);
+    }
+    if (hit) { run++; n++; continue; }
+    if (run) { sh.deleteRows(i + 2, run); run = 0; }
   }
   return n;
 }
@@ -670,11 +683,10 @@ const ACTIONS = {
     return locked_(function () {
       const ids = [].concat(p.ids || p.id || []);
       const acks = rows_('공지확인');
-      ids.forEach(function (id) {
-        if (!acks.some(function (a) { return a['공지id'] === id && low_(a['이메일']) === me.email; })) {
-          insert_('공지확인', { '공지id': id, '이메일': me.email, '확인시각': now_() });
-        }
-      });
+      const seen = {}, add = [], at = now_();
+      acks.forEach(function (a) { if (low_(a['이메일']) === me.email) seen[a['공지id']] = 1; });
+      ids.forEach(function (id) { if (!seen[id]) { seen[id] = 1; add.push({ '공지id': id, '이메일': me.email, '확인시각': at }); } });
+      insertMany_('공지확인', add);
       return badges_(me);
     });
   },
@@ -732,7 +744,20 @@ const ACTIONS = {
     if (!decision) throw new Error('승인 또는 반려를 선택하세요.');
     if (decision === '반려' && !text_(p.comment)) throw new Error('반려 사유를 적어주세요.');
     return locked_(function () {
-      update_('목표', 'id', p.id, { '상태': decision, '검토의견': text_(p.comment, 1000), '검토자': me.name, '검토일': now_() });
+      const rec = { '상태': decision, '검토자': me.name, '검토일': now_() };
+      // 승인·완료처럼 의견 없이 누르는 처리는 앞서 남긴 팀장 코멘트를 지우지 않습니다
+      if (text_(p.comment)) rec['검토의견'] = text_(p.comment, 1000);
+      update_('목표', 'id', p.id, rec);
+      return true;
+    });
+  },
+
+  /** 팀장 코멘트: 상태는 그대로 두고 의견만 남기거나 고칩니다(비우면 삭제). 팀원은 목표 카드에서 봅니다 */
+  goalCommentSave: function (me, p) {
+    needLead_(me);
+    return locked_(function () {
+      if (!rows_('목표').some(function (x) { return x.id === p.id; })) throw new Error('목표를 찾을 수 없습니다.');
+      update_('목표', 'id', p.id, { '검토의견': text_(p.comment, 1000), '검토자': me.name, '검토일': now_() });
       return true;
     });
   },
@@ -1076,7 +1101,8 @@ function autoAmt_(g, kind, f, t) {
 
 /** 팀원별 일 매출 합계. 매출이 새로 들어올 때까지(최대 6시간) 기억해 시트를 다시 읽지 않습니다 */
 function salesByDay_(m) {
-  const key = 'sd|' + (PropertiesService.getScriptProperties().getProperty('SALES_VER') || '0') + '|' + m.email;
+  if (MEMO_.__sv === undefined) MEMO_.__sv = PropertiesService.getScriptProperties().getProperty('SALES_VER') || '0';   // 요청당 한 번만
+  const key = 'sd|' + MEMO_.__sv + '|' + m.email;
   if (MEMO_[key]) return MEMO_[key];
   const cache = CacheService.getScriptCache();
   let hit = null;
@@ -1454,10 +1480,11 @@ function alerts_(code) {
   const out = {
     ok: true, name: m.name, role: m.role, today: today_(), hour: hour_(),
     morningHour: num_(s['아침알림시각'] || 9), board: s['보드주소'] || ScriptApp.getService().getUrl(),
-    unread: unread, todo: todo_(m),
+    unread: unread,
   };
   // 영업노트 연락 알림: 오늘 연락할 가망건(시각 포함)과 오늘 할일
   const b = todayBundle_(m);
+  out.todo = b.goals;   // 같은 계산을 두 번 하지 않음
   // 기존 '내 할 일' 앱이 이미 연락 알림을 주므로 기본은 끔(겹치지 않게). 설정 탭 '영업노트알림' = 켜기 이면 알리미도 알림
   out.calls = s['영업노트알림'] === '켜기' ? b.calls : [];
   out.tasks = b.tasks.map(function (t) { return { id: t.id, kind: t.kind, title: t.title, time: t.time }; });
@@ -1658,12 +1685,13 @@ function flushUsage_(props, day) {
   if (!lock.tryLock(0)) return;
   try {
     if (props.getProperty('U|flushed') === day) return;
-    const all = props.getProperties(), rows = [];
+    const all = props.getProperties(), rows = [], gone = [];
     Object.keys(all).forEach(function (k) {
       const p = k.split('|');
-      if (p[0] === 'U' && p.length === 3 && p[1] < day) { rows.push([p[1], p[2], all[k]]); props.deleteProperty(k); }
+      if (p[0] === 'U' && p.length === 3 && p[1] < day) { rows.push([p[1], p[2], all[k]]); gone.push(k); }
     });
     if (rows.length) appendRows_('이용기록', rows);
+    gone.forEach(function (k) { props.deleteProperty(k); });
     props.setProperty('U|flushed', day);
   } finally { lock.releaseLock(); }
 }
