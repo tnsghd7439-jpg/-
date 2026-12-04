@@ -1143,9 +1143,10 @@ function goalCard(g) {
     + '<div class="row" style="justify-content:space-between;margin-top:10px"><span><b style="font-size:18px">' + amt(g.achieved, g.unit) + '</b> <span class="muted">/ ' + amt(g.target, g.unit) + ' · ' + g.rate + '%</span></span>' + (pace ? '<b class="small">' + pace + '</b>' : '') + '</div>'
     + '<div class="bar' + (behind ? ' behind' : '') + '"><i style="width:' + Math.min(100, g.rate) + '%"></i>' + (g.status === '승인' ? '<b style="left:' + exp + '%" title="오늘까지 해야 할 양"></b>' : '') + '</div>'
     + '<div class="small muted">달성 ' + g.ok + '일 · 실패 ' + g.fail + '일' + (g.talkPending ? ' · <span class="down">소통 대기 ' + g.talkPending + '</span>' : '') + '</div>'
-    + (g.comment ? '<div class="pop small" style="margin-top:10px"><b>' + esc(g.reviewer) + '</b> ' + esc(g.comment) + '</div>' : '')
+    + (g.comment ? '<div class="pop small gcmt" style="margin-top:10px;white-space:pre-wrap"><b>팀장 코멘트</b> <span class="muted">' + esc(g.reviewer || '') + (g.reviewedAt ? ' · ' + esc(md(String(g.reviewedAt).slice(0, 10))) : '') + '</span>\n' + esc(g.comment) + '</div>' : '')
     + '<div class="row" style="margin-top:12px;padding-top:12px;border-top:1px solid var(--line2)">' + main
     + (g.plan ? '<button class="linkbtn small" style="text-decoration:none" onclick="this.closest(\'.goal\').querySelector(\'.plan\').hidden^=1">계획 보기</button>' : '')
+    + (isLead() ? '<button class="linkbtn small" style="text-decoration:none" onclick="goalComment(\'' + g.id + '\')">' + (g.comment ? '코멘트 수정' : '코멘트 쓰기') + '</button>' : '')
     + (menu.length ? '<details class="kebab" style="margin-left:auto"><summary class="btn sm more">···</summary><div class="menu">' + menu.join('') + '</div></details>' : '') + '</div>'
     + (g.plan ? '<div class="plan body small" hidden>' + esc(g.plan) + '</div>' : '')
     + '</div>';
@@ -1197,6 +1198,17 @@ function goalSave(id) {
 }
 function goalDel(id) { if (!confirm('이 목표와 일일 기록을 모두 삭제할까요?')) return; call('goalDelete', { id: id }).then(function () { toast('삭제했어요'); viewPlan(); refreshBadges(); }).catch(fail); }
 function review(id, d, comment) { call('goalReview', { id: id, decision: d, comment: comment || '' }).then(function () { closeModal(); toast(d === '승인' ? '승인했어요' : d === '반려' ? '반려했어요' : '처리했어요'); viewPlan(); refreshBadges(); }).catch(fail); }
+function goalComment(id) {
+  var g = goalById(id) || {};
+  openModal('<h3>팀장 코멘트</h3><p class="muted small" style="margin:4px 0 0">' + esc(g.who || '') + ' · ' + esc(g.title || '') + '</p>'
+    + '<label class="f" style="margin-top:12px"><span>팀원이 목표 카드에서 바로 봅니다. 비우고 저장하면 지워집니다.</span><textarea id="gc_c" rows="5">' + esc(g.comment || '') + '</textarea></label>'
+    + '<div class="actions"><button class="btn ghost" onclick="closeModal()">취소</button><button class="btn pri" onclick="goalCommentSave(\'' + id + '\')">저장</button></div>');
+}
+function goalCommentSave(id) {
+  var c = val('gc_c');
+  closeModal();   // 응답을 기다리지 않고 닫습니다
+  call('goalCommentSave', { id: id, comment: c }).then(function () { toast(c.trim() ? '코멘트를 남겼어요' : '코멘트를 지웠어요'); if (CUR === 'plan') viewPlan(); }).catch(fail);
+}
 function rejectForm(id) {
   openModal('<h3>반려 사유</h3><label class="f" style="margin-top:12px"><span>팀원이 무엇을 고치면 될지 적어주세요</span><textarea id="r_c"></textarea></label>'
     + '<div class="actions"><button class="btn ghost" onclick="closeModal()">취소</button><button class="btn no" onclick="review(\'' + id + '\',\'반려\',val(\'r_c\'))">반려</button></div>');

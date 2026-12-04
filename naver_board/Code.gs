@@ -732,7 +732,20 @@ const ACTIONS = {
     if (!decision) throw new Error('승인 또는 반려를 선택하세요.');
     if (decision === '반려' && !text_(p.comment)) throw new Error('반려 사유를 적어주세요.');
     return locked_(function () {
-      update_('목표', 'id', p.id, { '상태': decision, '검토의견': text_(p.comment, 1000), '검토자': me.name, '검토일': now_() });
+      const rec = { '상태': decision, '검토자': me.name, '검토일': now_() };
+      // 승인·완료처럼 의견 없이 누르는 처리는 앞서 남긴 팀장 코멘트를 지우지 않습니다
+      if (text_(p.comment)) rec['검토의견'] = text_(p.comment, 1000);
+      update_('목표', 'id', p.id, rec);
+      return true;
+    });
+  },
+
+  /** 팀장 코멘트: 상태는 그대로 두고 의견만 남기거나 고칩니다(비우면 삭제). 팀원은 목표 카드에서 봅니다 */
+  goalCommentSave: function (me, p) {
+    needLead_(me);
+    return locked_(function () {
+      if (!rows_('목표').some(function (x) { return x.id === p.id; })) throw new Error('목표를 찾을 수 없습니다.');
+      update_('목표', 'id', p.id, { '검토의견': text_(p.comment, 1000), '검토자': me.name, '검토일': now_() });
       return true;
     });
   },
