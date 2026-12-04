@@ -36,11 +36,25 @@ const { chromium } = require('playwright');
       run(L, 'goalReview', { id: g0.id, decision: '승인' });   // 의견 없이 승인해도 코멘트는 남아야 함
       const g1 = run(A, 'goalList', { email: A }).data.find(g => g.id === g0.id);
       out.cmt = JSON.stringify({ denied: denied.ok === false, seen: g1.comment, by: g1.reviewer, status: g1.status }); }
+    { // 2026-12-04 점검에서 고친 것들
+      window.__USER = 'stranger@mymp.co.kr'; MEMO_ = {}; try { setup(); } catch (e) {}
+      MEMO_ = {}; out.stranger = rows_('팀원').some(m => m['이메일'] === 'stranger@mymp.co.kr');
+      window.__USER = L; MEMO_ = {};
+      insertMany_('공지확인', ['x1', 'x2', 'x3', 'x4', 'x5'].map(i => ({ '공지id': i, '이메일': 'rm@test', '확인시각': 't' })));
+      const gone = remove_('공지확인', r => r['이메일'] === 'rm@test' && ['x1', 'x2', 'x4'].indexOf(r['공지id']) >= 0);
+      MEMO_ = {}; out.rm = gone + ':' + rows_('공지확인').filter(r => r['이메일'] === 'rm@test').map(r => r['공지id']).join(',');
+      remove_('공지확인', r => r['이메일'] === 'rm@test');
+      const cnt = () => { const o = JSON.parse(PropertiesService.getScriptProperties().getProperty('U|' + today_() + '|' + A) || '{}'); return o['실적'] || 0; };
+      window.__USER = A; const c0 = cnt(); api('perf', {}, true); const c1 = cnt(); api('perf', {}); const c2 = cnt();
+      out.quiet = (c1 - c0) + '/' + (c2 - c1); }
     run(L, 'noticeSave', { type: '팀장 공지', title: '중요 고정 공지', body: '오늘 점검에 항상 보여야 함', important: true });
     window.__USER = A;
     return out;
   });
   ok('팀장 코멘트: 팀장만 쓰고 팀원이 봄, 승인해도 안 지워짐', /"denied":true/.test(r.cmt) && /콜 수부터/.test(r.cmt) && /"status":"승인"/.test(r.cmt), r.cmt);
+  ok('setup 을 외부인이 불러도 팀원으로 들어가지 않음', r.stranger === false);
+  ok('여러 줄 지우기(이어진 줄 묶음)가 정확함', r.rm === '3:x3,x5', r.rm);
+  ok('뒤에서 미리 받는 요청은 이용 횟수에 안 들어감', r.quiet === '0/1', r.quiet);
   ok('메뉴에서 할일·영업노트 빠짐', !/sales|task/.test(r.tabs), r.tabs);
   ok('오늘 묶음은 목표만(연락·할일 없음)', /"calls":0,"tasks":0/.test(r.today), r.today);
   ok('영업노트_DB를 찾지도 읽지도 않음', r.noteReads === 0, r.noteReads + '번');
