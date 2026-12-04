@@ -37,7 +37,9 @@ const { chromium } = require('playwright');
       const g1 = run(A, 'goalList', { email: A }).data.find(g => g.id === g0.id);
       out.cmt = JSON.stringify({ denied: denied.ok === false, seen: g1.comment, by: g1.reviewer, status: g1.status }); }
     { // 2026-12-04 점검에서 고친 것들
-      window.__USER = 'stranger@mymp.co.kr'; MEMO_ = {}; try { setup(); } catch (e) {}
+      window.__USER = 'stranger@mymp.co.kr'; MEMO_ = {}; out.setupNo = ''; try { setup(); } catch (e) { out.setupNo += 'x'; }
+      window.__USER = A; MEMO_ = {}; try { setup(); } catch (e) { out.setupNo += 'm'; }
+      window.__USER = L; MEMO_ = {}; try { setup(); out.setupNo += 'L'; } catch (e) {}
       MEMO_ = {}; out.stranger = rows_('팀원').some(m => m['이메일'] === 'stranger@mymp.co.kr');
       window.__USER = L; MEMO_ = {};
       insertMany_('공지확인', ['x1', 'x2', 'x3', 'x4', 'x5'].map(i => ({ '공지id': i, '이메일': 'rm@test', '확인시각': 't' })));
@@ -53,6 +55,7 @@ const { chromium } = require('playwright');
   });
   ok('팀장 코멘트: 팀장만 쓰고 팀원이 봄, 승인해도 안 지워짐', /"denied":true/.test(r.cmt) && /콜 수부터/.test(r.cmt) && /"status":"승인"/.test(r.cmt), r.cmt);
   ok('setup 을 외부인이 불러도 팀원으로 들어가지 않음', r.stranger === false);
+  ok('setup 은 팀원이 있으면 팀장만 실행(외부인·팀원 거절)', r.setupNo === 'xmL', r.setupNo);
   ok('여러 줄 지우기(이어진 줄 묶음)가 정확함', r.rm === '3:x3,x5', r.rm);
   ok('뒤에서 미리 받는 요청은 이용 횟수에 안 들어감', r.quiet === '0/1', r.quiet);
   ok('메뉴에서 할일·영업노트 빠짐', !/sales|task/.test(r.tabs), r.tabs);
