@@ -172,6 +172,11 @@ def media_tabs(page) -> list[str]:
     return list(dict.fromkeys(names))
 
 
+def is_placeholder(o: str) -> bool:
+    """「팀원 선택」「직원 선택」 같은 목록 안내 문구 (MP AI 가 문구를 바꿔도 사람 이름으로 읽지 않게)."""
+    return o.replace(" ", "").endswith("선택") or o.strip() in ("", "전체")
+
+
 def member_select(page, known=()):
     """「팀원 선택」 목록(select). 첫 칸이 「팀원 선택」이거나 SA 담당자 이름이 들어 있는 select. 없으면 None."""
     for el in page.locator("select").all():
@@ -179,7 +184,7 @@ def member_select(page, known=()):
             opts = [o.strip() for o in el.locator("option").all_inner_texts()]
         except Exception:  # noqa: BLE001
             continue
-        if "팀원 선택" in opts or any(o in known for o in opts):
+        if any(is_placeholder(o) for o in opts) or any(o in known for o in opts):
             return el
     return None
 
@@ -190,7 +195,7 @@ def find_members(page, known, raw) -> tuple:
         sel = member_select(page, known)
         if sel is not None:
             opts = [o.strip() for o in sel.locator("option").all_inner_texts()]
-            members = [o for o in opts if o and o != "팀원 선택"]
+            members = [o for o in opts if o and not is_placeholder(o)]
             if members:
                 return sel, members
         if attempt == 1:

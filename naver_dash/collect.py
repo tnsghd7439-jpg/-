@@ -26,6 +26,7 @@ import calendar
 import json
 import os
 import random
+import re
 import secrets
 import time
 import urllib.request
@@ -540,7 +541,8 @@ def resolve_mpai(m: dict | None, data: dict) -> dict | None:
     if not me:
         cand = {o for a in data.get("accounts", []) for o in a["owners"]} - others - {UNASSIGNED}
         me = cand.pop() if len(cand) == 1 else "내 광고주"
-    return dict(m, scopes=[dict(s, owner=me if s["owner"] == "@self" else s["owner"]) for s in m["scopes"]])
+    return dict(m, scopes=[dict(s, owner=me if s["owner"] == "@self" else s["owner"]) for s in m["scopes"]
+                           if not s["owner"].replace(" ", "").endswith("선택")])  # 「직원 선택」 등 안내 문구 제외
 
 
 def load_mpai(data: dict) -> dict | None:
@@ -550,6 +552,12 @@ def load_mpai(data: dict) -> dict | None:
 
 
 MEDIA_SHORT = {"네이버 GFA": "GFA"}
+
+
+def media_name(m: str) -> str:
+    """공지용 매체 이름. 「11번가(10월분부터)」 같은 안내 꼬리는 뗀다."""
+    m = re.sub(r"\s*\(?\d+월분부터\)?", "", m).strip()
+    return MEDIA_SHORT.get(m, m)
 
 
 def mpai_spend(data: dict) -> tuple[dict, str]:
@@ -568,7 +576,9 @@ def mpai_spend(data: dict) -> tuple[dict, str]:
             continue
         col = next((h for h in t["head"] if "광고매출" in h and "증감" not in h and "있는" not in h), None)
         # 숫자면 금액, 「미집계」 등 글자면 None (아직 집계 안 됨)
-        out[sc["owner"]] = {MEDIA_SHORT.get(r["매체"], r["매체"]):
+        if sc["owner"].replace(" ", "").endswith("선택"):  # 예전 수집분의 「직원 선택」 같은 안내 문구는 담당자가 아님
+            continue
+        out[sc["owner"]] = {media_name(r["매체"]):
                             r.get(col) if isinstance(r.get(col), (int, float)) else None
                             for r in t["rows"] if r.get("매체")}
     return out, day
