@@ -642,7 +642,8 @@ def notify(data: dict) -> None:
     me = next(iter((data.get("mpai") or {}).get("scopes") or []), {}).get("owner")  # 「내 광고주」(팀장)를 맨 위에
     owners.sort(key=lambda o: o != me)
     mp, _ = mpai_spend(data)
-    owners += [o for o in mp if o not in owners]  # MP AI 에만 있는 담당자도 빠뜨리지 않게
+    # MP AI 에만 있는 담당자도 빠뜨리지 않되, 사람 이름(한글 2~4자)만. 「직원 선택」「팀원 전체」「내 광고주」 같은 문구는 공지 안 함
+    owners += [o for o in mp if o not in owners and re.fullmatch(r"[가-힣]{2,4}", o) and not o.endswith(("선택", "전체", "광고주"))]
     # 네이버는 SA API(어제 확정, VAT 포함), 나머지 매체는 MP AI. MP AI 네이버는 아침에 미집계라 쓰지 않는다
     sa = {o: sum(a["yesterday"] for a in accs if o in a["owners"]) for o in owners}
     y = data["baseDate"]
