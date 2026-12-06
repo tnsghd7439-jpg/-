@@ -21,7 +21,7 @@ const { chromium } = require('playwright');
   if (dl) { const f=dir+'/eval.xlsx'; await dl.saveAs(f); log.push('엑셀: '+dl.suggestedFilename()); }
   // 팀장: 소통완료
   const q = await b.newPage({viewport:{width:1280,height:900}}); q.on('pageerror', e => log.push('PAGEERR '+e.message));
-  await q.goto('file://'+require('path').resolve(dir)+'/board_lead.html'); await q.waitForTimeout(600);
+  await q.goto('file://'+require('path').resolve(dir)+'/board_lead.html'); await q.waitForFunction(()=>typeof B!=='undefined'&&B&&B.me&&document.querySelector('#view').children.length, null, {timeout:15000}); await q.waitForTimeout(600);   // 첫 화면이 뜬 뒤에 탭 이동(부하 때 흔들리던 것)
   await q.evaluate(()=>{closeModal();go('plan');}); await q.waitForTimeout(1000);
   const before = await q.evaluate(()=>B.badges.talk);
   await q.locator('button:has-text("소통완료")').first().click(); await q.waitForTimeout(200);

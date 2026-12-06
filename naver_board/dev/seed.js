@@ -17,10 +17,10 @@
   run(LEAD,'goalReview',{id:g4,decision:'승인'});
   // 과거 일일 체크를 직접 넣기 (오늘 이전 근무일)
   const goals=rows_('목표');
-  goals.filter(g=>g['상태']==='승인').forEach(g=>{
+  goals.filter(g=>g['상태']==='승인').forEach(g=>{ let n=0;   // 실패·소통 대기는 무작위가 아니라 고정 순서로(점검이 흔들리지 않게)
     for(let d=g['시작일']; d<T; d=addDays_(d,1)){ if(!isWorkday_(d)) continue;
-      const fail=Math.random()<0.3, daily=num_(g['목표수치'])/workdays_(g['시작일'],g['종료일']);
-      insert_('일일체크',{id:uid_(),'목표id':g.id,'이메일':g['이메일'],'날짜':d,'결과':fail?'실패':'달성','실적':fail?0:Math.round(daily),'실패사유':fail?'광고주 긴급 요청 대응':'', '소통완료':fail&&Math.random()<0.5?'Y':'','기록시각':d+' 18:00'}); }
+      const k=n++, fail=k%3===0, daily=num_(g['목표수치'])/workdays_(g['시작일'],g['종료일']);
+      insert_('일일체크',{id:uid_(),'목표id':g.id,'이메일':g['이메일'],'날짜':d,'결과':fail?'실패':'달성','실적':fail?0:Math.round(daily),'실패사유':fail?'광고주 긴급 요청 대응':'', '소통완료':fail&&k%6===3?'Y':'','기록시각':d+' 18:00'}); }
   });
   run(LEAD,'eventSave',{type:'팀',title:'주간 회의',start:T,end:T,time:'10:00'});
   run(LEAD,'eventSave',{type:'프로모션',title:'블프 프로모션',start:addDays_(T,2),end:addDays_(T,6)});

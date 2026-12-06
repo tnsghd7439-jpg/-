@@ -875,7 +875,9 @@ function gfaSummary(x, label, sa) {
   // 계정 이름 → 광고센터 바로가기. GFA 계정 번호 = 광고센터 광고계정 번호(실제 주소로 확인 2026-12-04).
   // 관리계정 번호는 네이버 점검 결과의 같은 계정 것을 쓰고(팀원 화면은 본인 번호), 거기 없는 계정은 가장 흔한 번호로.
   var via = {}, cnt = {}, common = '';
-  (sa || []).forEach(function (a) { var m = a.accessManagerAccountNo; if (!m) return; via[String(a.adAccountNo)] = m; cnt[m] = (cnt[m] || 0) + 1; if (!common || cnt[m] > cnt[common]) common = m; });
+  // 내 관리계정으로 열 수 있는 계정은 내 번호를 먼저 쓴다(사용자가 실제로 열리는 것을 확인한 주소가 본인 번호였다. 팀 공용 번호로 GFA 화면이 열리는지는 미확인).
+  var mine = [B.me.manager, B.me.name].filter(Boolean);
+  (sa || []).forEach(function (a) { var ma = a.memberAccess || {}, m = mine.map(function (n) { return ma[n]; }).filter(Boolean)[0] || a.accessManagerAccountNo; if (!m) return; via[String(a.adAccountNo)] = m; cnt[m] = (cnt[m] || 0) + 1; if (!common || cnt[m] > cnt[common]) common = m; });
   var link = function (a) {
     var id = String(a.id || ''); if (!/^\d+$/.test(id)) return esc(a.name);
     var m = via[id] || common;
@@ -1557,7 +1559,7 @@ function viewPerf() {
       var ups = acc.filter(function (a) { return a.mtd > a.prevMtd; }).slice(0, 10);
       var worst = drops[0];
       h += fold('계정별 매출 변화', '줄어든 ' + drops.length + '곳 · 늘어난 ' + acc.filter(function (a) { return a.mtd > a.prevMtd; }).length + '곳' + (worst ? ' · 가장 크게 준 곳 <b class="down">' + esc(worst.name) + ' ' + chg(worst.mtd, worst.prevMtd) + '</b>' : ''),
-        '<p class="muted small" style="margin:0 0 10px">이번 달 누적을 지난달 같은 기간과 비교합니다.</p><div class="cols">' + accTable('많이 줄어든 계정', drops.slice(0, 15)) + accTable('많이 늘어난 계정', ups) + '</div>'
+        '<p class="muted small" style="margin:0 0 10px">이번 달 누적을 지난달 같은 기간과 비교합니다.</p><div class="cols" style="grid-template-columns:repeat(auto-fit,minmax(320px,1fr))">' + accTable('많이 줄어든 계정', drops.slice(0, 15)) + accTable('많이 늘어난 계정', ups) + '</div>'
         + '<details><summary>전체 계정 ' + acc.length + '곳 보기</summary>' + accTable('', acc.slice().sort(function (a, b) { return b.mtd - a.mtd; })) + '</details>');
     }
     if (d.months && d.months.media.length) {
