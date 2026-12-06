@@ -1803,8 +1803,11 @@ function adTrackOpen(i) {
     var a = AD.list[i], data = d.data;
     if (a) data.accounts = data.accounts.slice().sort(function (x, y) { return (String(y.customer_id) === String(a.customerId)) - (String(x.customer_id) === String(a.customerId)); });
     openModal('<h3>변경 효과 · 조정한 뒤 성과가 어떻게 바뀌었나</h3><p class="muted small" style="margin:4px 0 8px">' + esc(d.data.base_date || '') + ' 성과까지 · 바꾼 날을 빼고 전 ' + d.data.window + '일과 후 ' + d.data.window + '일 하루 평균 비교 · ±' + d.data.threshold + '% 이상이면 성장·하락</p>'
-      + '<iframe id="trkFrame" title="변경 효과" style="width:100%;height:72vh;border:1px solid var(--line);border-radius:var(--r)"></iframe>', true);
-    $('trkFrame').srcdoc = d.template.replace('/*__DATA__*/null', JSON.stringify(data).replace(/</g, '\\u003c'));
+      + '<iframe id="trkFrame" title="변경 효과" style="width:100%;height:78vh;border:1px solid var(--line);border-radius:var(--r)"></iframe>', true);
+    $('modal').querySelector('.sheet').style.maxWidth = 'min(1500px,96vw)';   // 표가 넓어 창을 화면 가득 쓴다
+    // 원본 화면 틀은 고치지 않고 덧입힘: 왼쪽 목록을 줄이고, '바꾼 것 · 대상' 칸이 글자 단위로 꺾이지 않게, 넘치면 표 안에서 가로로 민다
+    var skin = '<style>@media(min-width:861px){.layout{grid-template-columns:200px minmax(0,1fr)}}#thead th:not([class]):not([style]){min-width:280px}@media(max-width:860px){.layout{grid-template-columns:minmax(0,1fr)}#thead th:not([class]):not([style]){min-width:170px}}.card{overflow-x:auto}.list td{word-break:keep-all;overflow-wrap:anywhere}</style>';
+    $('trkFrame').srcdoc = d.template.replace('/*__DATA__*/null', JSON.stringify(data).replace(/</g, '\\u003c')).replace('</head>', function () { return skin + '</head>'; });
   }).catch(fail);
 }
 /** 보고문용 한 줄: 기간 안의 조정 가운데 결과가 나온 것 */

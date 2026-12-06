@@ -191,6 +191,11 @@ const path = require('path');
     await p.evaluate(() => adTrackOpen(AD.list.findIndex(a => a.customerId === '3000001'))); await p.waitForTimeout(1500);
     ok('변경 효과 화면이 창에 뜸', await p.evaluate(() => { const f = document.getElementById('trkFrame'); return !!f && f.contentDocument.body.textContent.length > 200; }));
     await p.screenshot({ path: dir + '/ad_track_view.png' });
+    for (const w of [1440, 1000, 390]) { await p.setViewportSize({ width: w, height: 900 }); await p.waitForTimeout(300);
+      const m = await p.evaluate(() => { const d = document.getElementById('trkFrame').contentDocument, th = d.querySelector('#thead th:nth-child(2)'); if (th) th.scrollIntoView(); return [th ? th.offsetWidth : 0, d.documentElement.scrollWidth - d.documentElement.clientWidth, document.documentElement.scrollWidth - innerWidth]; });
+      ok('변경 효과 창 ' + w + 'px: 대상 칸이 좁게 꺾이지 않고 넘침 없음', m[0] >= (w < 861 ? 160 : 250) && m[1] <= 0 && m[2] <= 0, m.join('/'));
+      await p.screenshot({ path: dir + '/ad_track_view_' + w + '.png' }); }
+    await p.setViewportSize({ width: 1280, height: 900 });
     await p.evaluate(() => closeModal());
   }
 
