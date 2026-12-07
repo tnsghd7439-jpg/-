@@ -32,7 +32,7 @@ const SCHEMA = {
 
 const DEFAULT_SETTINGS = [
   ['솔루션폴더ID', '', '솔루션 파일을 올리는 구글 드라이브 폴더 주소에서 folders/ 뒤의 값'],
-  ['교육자료폴더ID', '', '교육자료 탭에 보여 줄 구글 드라이브 폴더 주소(통째로 붙여넣어도 됨). 폴더 안의 폴더는 분류가 됩니다'],
+  ['교육자료폴더ID', '', '교육자료 탭에 보여 줄 구글 드라이브 폴더 주소(통째로 붙여넣어도 됨). 여러 폴더는 빈칸이나 쉼표로 이어 붙입니다. 폴더 안의 폴더는 분류가 됩니다'],
   ['보드주소', '', '배포한 원보드 웹 앱 주소(/exec 로 끝남). 알리미가 알림을 누르면 이 주소를 엽니다'],
   ['알림주소', '', '알리미 전용 배포 주소(/exec). 비워두면 보드주소를 씁니다'],
   ['VAT포함매체', '', 'MP AI가 공급가액을 주므로 보통 비워둡니다. 넣은 매체(이름 일부만 맞아도 적용)는 1.1로 나눠 저장'],
@@ -949,10 +949,9 @@ const ACTIONS = {
 
   /* 교육자료 (구글 드라이브 폴더): 폴더 안의 폴더 = 분류(두 단계까지), 파일은 최근 수정 순 */
   eduList: function (me) {
-    const id = settings_()['교육자료폴더ID'];
-    if (!id) return { configured: false };
-    const folder = DriveApp.getFolderById(eduFolderId_(id));
-    const groups = [];
+    const ids = eduFolderIds_(settings_()['교육자료폴더ID']);
+    if (!ids.length) return { configured: false };
+    const groups = [], folders = [], failed = [];
     let count = 0;
     const walk = function (f, name, depth) {
       const files = [], it = f.getFiles();
@@ -974,15 +973,25 @@ const ACTIONS = {
       while (subs.hasNext()) list.push(subs.next());
       list.sort(function (a, b) { return a.getName() < b.getName() ? -1 : 1; }).forEach(function (sub) { walk(sub, (name ? name + ' › ' : '') + sub.getName(), depth + 1); });
     };
-    walk(folder, '', 0);
-    return { configured: true, folderUrl: folder.getUrl(), groups: groups, total: count };
+    // 폴더를 여러 개 넣으면 폴더 이름이 분류 앞에 붙습니다(예: '제안서 레퍼런스 › HTML'). 하나가 안 열려도 나머지는 보여 줍니다
+    ids.forEach(function (id, i) {
+      try {
+        const folder = DriveApp.getFolderById(id), nm = folder.getName();
+        folders.push({ name: nm, url: folder.getUrl() });
+        walk(folder, ids.length > 1 ? nm : '', 0);
+      } catch (e) {
+        if (ids.length === 1) throw e;
+        failed.push(i + 1);
+      }
+    });
+    return { configured: true, folderUrl: folders.length ? folders[0].url : '', folders: folders, failed: failed, groups: groups, total: count };
   },
 
   /** 교육자료 삭제(팀장만). 교육자료 폴더 안의 파일만, 드라이브 휴지통으로 보냅니다(30일 안에 되살릴 수 있음) */
   eduDelete: function (me, p) {
     needLead_(me);
-    const id = settings_()['교육자료폴더ID'], want = String(p.id || '');
-    if (!id || !want) throw new Error('지울 파일을 찾을 수 없습니다.');
+    const ids = eduFolderIds_(settings_()['교육자료폴더ID']), want = String(p.id || '');
+    if (!ids.length || !want) throw new Error('지울 파일을 찾을 수 없습니다.');
     let hit = null;
     const walk = function (f, depth) {
       const it = f.getFiles();
@@ -991,7 +1000,7 @@ const ACTIONS = {
       const subs = f.getFolders();
       while (!hit && subs.hasNext()) walk(subs.next(), depth + 1);
     };
-    walk(DriveApp.getFolderById(eduFolderId_(id)), 0);
+    ids.forEach(function (id) { if (!hit) { try { walk(DriveApp.getFolderById(id), 0); } catch (e) {} } });
     if (!hit) throw new Error('교육자료 폴더에 없는 파일입니다. 이미 지워졌을 수 있어요.');
     const name = hit.getName();
     hit.setTrashed(true);
@@ -1252,6 +1261,12 @@ const EDU_GOOGLE_ = {
   'application/vnd.google-apps.spreadsheet': ['구글 시트', 'spreadsheets', 'xlsx'],
 };
 function eduFolderId_(v) { return String(v).trim().replace(/.*folders\//, '').replace(/[?#].*$/, ''); }
+/** 설정 값에 폴더 주소를 여러 개(줄바꿈·쉼표·빈칸으로 구분) 넣을 수 있습니다 */
+function eduFolderIds_(v) {
+  const out = [];
+  String(v || '').split(/[\s,]+/).forEach(function (x) { const id = eduFolderId_(x); if (id && out.indexOf(id) < 0) out.push(id); });
+  return out;
+}
 
 function baseName_(name) {
   return String(name).replace(/\.[^.]+$/, '')

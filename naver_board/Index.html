@@ -1448,7 +1448,8 @@ function viewEdu() {
     if (CUR !== 'edu') return;   // 그 사이 다른 탭으로 옮겼으면 그리지 않음
     window._edu = d;
     var h = '<div class="head"><div><h2>교육자료</h2><p>팀 교육자료 모음입니다. 내려받아 보세요. 드라이브 폴더에 파일을 올리면 여기에 바로 보입니다.</p></div>'
-      + (d.configured && isLead() ? '<a class="btn" href="' + esc(d.folderUrl) + '" target="_blank" rel="noopener">드라이브 폴더 열기</a>' : '') + '</div>';
+      + (d.configured && isLead() ? '<div class="row">' + (d.folders && d.folders.length > 1 ? d.folders : [{ name: '', url: d.folderUrl }]).map(function (f) { return f.url ? '<a class="btn" href="' + esc(f.url) + '" target="_blank" rel="noopener">' + (f.name ? esc(f.name) + ' 폴더' : '드라이브 폴더 열기') + '</a>' : ''; }).join('') + '</div>' : '') + '</div>';
+    if (d.failed && d.failed.length && isLead()) h += '<div class="empty" style="margin-bottom:12px"><b>열리지 않는 폴더가 있어요</b>설정의 <code>교육자료폴더ID</code>에서 ' + esc(d.failed.join('·')) + '번째 주소를 확인하세요. 나머지 폴더는 아래에 보입니다.</div>';
     if (!d.configured) {
       h += '<div class="empty"><b>교육자료 폴더가 아직 연결되지 않았어요</b>' + (isLead() ? '원보드 시트의 <code>설정</code> 탭에서 <code>교육자료폴더ID</code> 값에 드라이브 폴더 주소를 붙여넣으세요.' : '팀장이 폴더를 연결하면 여기에 나타나요.') + '</div>';
     } else if (!d.total) {
