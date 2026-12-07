@@ -928,6 +928,23 @@ const ACTIONS = {
     return { configured: true, folderUrl: folder.getUrl(), list: list };
   },
 
+  /** 솔루션 파일 삭제(팀장만). 솔루션 폴더(바로 아래 폴더 포함) 안의 파일만, 드라이브 휴지통으로 보냅니다(30일 안에 되살릴 수 있음) */
+  solutionDelete: function (me, p) {
+    needLead_(me);
+    const id = settings_()['솔루션폴더ID'], want = String(p.id || '');
+    if (!id || !want) throw new Error('지울 파일을 찾을 수 없습니다.');
+    const folder = DriveApp.getFolderById(id.replace(/.*folders\//, '').replace(/[?#].*$/, ''));
+    let hit = null;
+    const scan = function (it) { while (!hit && it.hasNext()) { const f = it.next(); if (f.getId() === want) hit = f; } };
+    scan(folder.getFiles());
+    const subs = folder.getFolders();
+    while (!hit && subs.hasNext()) scan(subs.next().getFiles());
+    if (!hit) throw new Error('솔루션 폴더에 없는 파일입니다. 이미 지워졌을 수 있어요.');
+    const name = hit.getName();
+    hit.setTrashed(true);
+    return name;
+  },
+
   /* 매체별 가이드 */
   guideList: function () {
     guideImport_();

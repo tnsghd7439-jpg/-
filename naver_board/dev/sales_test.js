@@ -49,6 +49,18 @@ const { chromium } = require('playwright');
       const cnt = () => { const o = JSON.parse(PropertiesService.getScriptProperties().getProperty('U|' + today_() + '|' + A) || '{}'); return o['실적'] || 0; };
       window.__USER = A; const c0 = cnt(); api('perf', {}, true); const c1 = cnt(); api('perf', {}); const c2 = cnt();
       out.quiet = (c1 - c0) + '/' + (c2 - c1); }
+    { // 솔루션 삭제(팀장만, 폴더 안 파일만, 휴지통으로)
+      const mk = (id, name) => ({ id, name, gone: false, getId() { return this.id; }, getName() { return this.name; }, getLastUpdated: () => new Date(0), getSize: () => 2048, getUrl: () => 'u', getDescription: () => '', setTrashed(v) { this.gone = v; } });
+      const it = (a) => { let i = 0; return { hasNext: () => i < a.length, next: () => a[i++] }; };
+      const top = [mk('s1', '도구_v1.zip'), mk('s2', '도구_v2.zip')], sub = [mk('s3', '안쪽.zip')];
+      const old = DriveApp.getFolderById;
+      DriveApp.getFolderById = () => ({ getUrl: () => 'fu', getFiles: () => it(top.filter(f => !f.gone)), getFolders: () => it([{ getName: () => '묶음', getFiles: () => it(sub.filter(f => !f.gone)) }]) });
+      window.__USER = L; MEMO_ = {}; if (rows_('설정').some(x => x['키'] === '솔루션폴더ID')) update_('설정', '키', '솔루션폴더ID', { '값': 'FOLDER' }); else insert_('설정', { '키': '솔루션폴더ID', '값': 'FOLDER' });
+      const n0 = run(L, 'solutions').data.list.reduce((t, x) => t + 1 + x.older.length, 0);
+      const byA = run(A, 'solutionDelete', { id: 's1' }), out1 = run(L, 'solutionDelete', { id: 'zzz' }), d1 = run(L, 'solutionDelete', { id: 's1' }), d3 = run(L, 'solutionDelete', { id: 's3' });
+      const n1 = run(L, 'solutions').data.list.reduce((t, x) => t + 1 + x.older.length, 0);
+      out.sol = [n0, n1, byA.ok, out1.ok, d1.data, d3.data, top[0].gone, top[1].gone, sub[0].gone].join('|');
+      update_('설정', '키', '솔루션폴더ID', { '값': '' }); DriveApp.getFolderById = old; MEMO_ = {}; }
     run(L, 'noticeSave', { type: '팀장 공지', title: '중요 고정 공지', body: '오늘 점검에 항상 보여야 함', important: true });
     window.__USER = A;
     return out;
@@ -56,6 +68,7 @@ const { chromium } = require('playwright');
   ok('팀장 코멘트: 팀장만 쓰고 팀원이 봄, 승인해도 안 지워짐', /"denied":true/.test(r.cmt) && /콜 수부터/.test(r.cmt) && /"status":"승인"/.test(r.cmt), r.cmt);
   ok('setup 을 외부인이 불러도 팀원으로 들어가지 않음', r.stranger === false);
   ok('setup 은 팀원이 있으면 팀장만 실행(외부인·팀원 거절)', r.setupNo === 'xmL', r.setupNo);
+  ok('솔루션 삭제: 팀장만, 폴더 안 파일만 휴지통으로', r.sol === '3|1|false|false|도구_v1.zip|안쪽.zip|true|false|true', r.sol);
   ok('여러 줄 지우기(이어진 줄 묶음)가 정확함', r.rm === '3:x3,x5', r.rm);
   ok('뒤에서 미리 받는 요청은 이용 횟수에 안 들어감', r.quiet === '0/1', r.quiet);
   ok('메뉴에서 할일·영업노트 빠짐', !/sales|task/.test(r.tabs), r.tabs);
