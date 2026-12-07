@@ -78,6 +78,11 @@ const { chromium } = require('playwright');
       const m = run(A, 'eduList').data, dr = run(L, 'eduDelete', { id: 'r1' });
       out.edu2 = [m.groups.map(g => g.name).join('/'), m.folders.length, m.failed.join(','), m.total, dr.data, ref[0].gone].join('|');
       update_('설정', '키', '교육자료폴더ID', { '값': 'https://drive.google.com/drive/folders/edu?usp=sharing' });
+      // 제안서 레퍼런스: 별도 탭·별도 설정. 교육자료 쪽 삭제로는 제안서 파일을 못 지움
+      ref[0].gone = false; update_('설정', '키', '제안서폴더ID', { '값': 'https://drive.google.com/drive/folders/ref' }); MEMO_ = {};
+      const rv = run(A, 'refList').data, x1 = run(L, 'eduDelete', { id: 'r1' }), x2 = run(A, 'refDelete', { id: 'r1' }), x3 = run(L, 'refDelete', { id: 'r1' });
+      update_('설정', '키', '제안서폴더ID', { '값': '' }); MEMO_ = {};
+      out.ref = [rv.total, rv.groups[0].name, run(A, 'eduList').data.groups.some(g => /HTML/.test(g.name)), x1.ok, x2.ok, x3.data, run(A, 'refList').data.configured, TABS.some(t => t.id === 'ref')].join('|');
       DriveApp.getFolderById = old; MEMO_ = {}; }
     run(L, 'noticeSave', { type: '팀장 공지', title: '중요 고정 공지', body: '오늘 점검에 항상 보여야 함', important: true });
     window.__USER = A;
@@ -89,6 +94,7 @@ const { chromium } = require('playwright');
   ok('솔루션 삭제: 팀장만, 폴더 안 파일만 휴지통으로', r.sol === '3|1|false|false|도구_v1.zip|안쪽.zip|true|false|true', r.sol);
   ok('교육자료: 팀원도 목록·내려받기, 구글 슬라이드는 PDF, 삭제는 팀장만', r.edu === '3|2|심화 › GFA|https://docs.google.com/presentation/d/e2/export?format=pdf|https://drive.google.com/uc?export=download&id=e1|false|false|심화 GFA.pptx|2', r.edu);
   ok('교육자료: 폴더 여러 개(이름이 분류 앞에), 안 열리는 폴더는 건너뜀, 둘째 폴더 파일 삭제', r.edu2 === '교육/제안서 레퍼런스 › HTML|2|2|3|제안서 A.html|true', r.edu2);
+  ok('제안서 레퍼런스: 별도 탭·별도 폴더, 교육자료와 섞이지 않음, 삭제는 팀장만', r.ref === '1|HTML|false|false|false|제안서 A.html|false|true', r.ref);
   ok('여러 줄 지우기(이어진 줄 묶음)가 정확함', r.rm === '3:x3,x5', r.rm);
   ok('뒤에서 미리 받는 요청은 이용 횟수에 안 들어감', r.quiet === '0/1', r.quiet);
   ok('메뉴에서 할일·영업노트 빠짐', !/sales|task/.test(r.tabs), r.tabs);
