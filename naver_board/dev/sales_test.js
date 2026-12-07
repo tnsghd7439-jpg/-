@@ -71,6 +71,13 @@ const { chromium } = require('playwright');
       const v = run(A, 'eduList').data, g2 = v.groups.find(g => /GFA/.test(g.name));
       const byA = run(A, 'eduDelete', { id: 'e1' }), bad = run(L, 'eduDelete', { id: 'zzz' }), d3 = run(L, 'eduDelete', { id: 'e3' });
       out.edu = [v.total, v.groups.length, g2 && g2.name, v.groups[0].files.find(f => f.id === 'e2').download, v.groups[0].files.find(f => f.id === 'e1').download, byA.ok, bad.ok, d3.data, run(A, 'eduList').data.total].join('|');
+      // 폴더 여러 개: 폴더 이름이 분류 앞에 붙고, 안 열리는 폴더가 있어도 나머지는 보임. 둘째 폴더의 파일도 지울 수 있음
+      const ref = [mk('r1', '제안서 A.html', 'text/html')];
+      DriveApp.getFolderById = (id) => { if (id === 'bad') throw new Error('x'); return id === 'ref' ? dir('제안서 레퍼런스', [], [dir('HTML', ref)]) : dir('교육', top, []); };
+      update_('설정', '키', '교육자료폴더ID', { '값': 'https://drive.google.com/drive/folders/edu?usp=sharing\nhttps://drive.google.com/drive/folders/bad, https://drive.google.com/drive/folders/ref' }); MEMO_ = {};
+      const m = run(A, 'eduList').data, dr = run(L, 'eduDelete', { id: 'r1' });
+      out.edu2 = [m.groups.map(g => g.name).join('/'), m.folders.length, m.failed.join(','), m.total, dr.data, ref[0].gone].join('|');
+      update_('설정', '키', '교육자료폴더ID', { '값': 'https://drive.google.com/drive/folders/edu?usp=sharing' });
       DriveApp.getFolderById = old; MEMO_ = {}; }
     run(L, 'noticeSave', { type: '팀장 공지', title: '중요 고정 공지', body: '오늘 점검에 항상 보여야 함', important: true });
     window.__USER = A;
@@ -81,6 +88,7 @@ const { chromium } = require('playwright');
   ok('setup 은 팀원이 있으면 팀장만 실행(외부인·팀원 거절)', r.setupNo === 'xmL', r.setupNo);
   ok('솔루션 삭제: 팀장만, 폴더 안 파일만 휴지통으로', r.sol === '3|1|false|false|도구_v1.zip|안쪽.zip|true|false|true', r.sol);
   ok('교육자료: 팀원도 목록·내려받기, 구글 슬라이드는 PDF, 삭제는 팀장만', r.edu === '3|2|심화 › GFA|https://docs.google.com/presentation/d/e2/export?format=pdf|https://drive.google.com/uc?export=download&id=e1|false|false|심화 GFA.pptx|2', r.edu);
+  ok('교육자료: 폴더 여러 개(이름이 분류 앞에), 안 열리는 폴더는 건너뜀, 둘째 폴더 파일 삭제', r.edu2 === '교육/제안서 레퍼런스 › HTML|2|2|3|제안서 A.html|true', r.edu2);
   ok('여러 줄 지우기(이어진 줄 묶음)가 정확함', r.rm === '3:x3,x5', r.rm);
   ok('뒤에서 미리 받는 요청은 이용 횟수에 안 들어감', r.quiet === '0/1', r.quiet);
   ok('메뉴에서 할일·영업노트 빠짐', !/sales|task/.test(r.tabs), r.tabs);
