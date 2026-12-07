@@ -33,6 +33,7 @@ const SCHEMA = {
 const DEFAULT_SETTINGS = [
   ['솔루션폴더ID', '', '솔루션 파일을 올리는 구글 드라이브 폴더 주소에서 folders/ 뒤의 값'],
   ['교육자료폴더ID', '', '교육자료 탭에 보여 줄 구글 드라이브 폴더 주소(통째로 붙여넣어도 됨). 여러 폴더는 빈칸이나 쉼표로 이어 붙입니다. 폴더 안의 폴더는 분류가 됩니다'],
+  ['제안서폴더ID', '', '제안서 레퍼런스 탭에 보여 줄 구글 드라이브 폴더 주소(통째로 붙여넣어도 됨). 여러 폴더는 빈칸이나 쉼표로 이어 붙입니다'],
   ['보드주소', '', '배포한 원보드 웹 앱 주소(/exec 로 끝남). 알리미가 알림을 누르면 이 주소를 엽니다'],
   ['알림주소', '', '알리미 전용 배포 주소(/exec). 비워두면 보드주소를 씁니다'],
   ['VAT포함매체', '', 'MP AI가 공급가액을 주므로 보통 비워둡니다. 넣은 매체(이름 일부만 맞아도 적용)는 1.1로 나눠 저장'],
@@ -77,6 +78,7 @@ const TABS = [
   { id: 'notice', name: '공지사항' },
   { id: 'solution', name: '솔루션' },
   { id: 'edu', name: '교육자료' },
+  { id: 'ref', name: '제안서 레퍼런스' },
   { id: 'guide', name: '매체별 가이드' },
   { id: 'calendar', name: '캘린더' },
   { id: 'admin', name: '팀 현황', lead: true },
@@ -947,65 +949,11 @@ const ACTIONS = {
     return name;
   },
 
-  /* 교육자료 (구글 드라이브 폴더): 폴더 안의 폴더 = 분류(두 단계까지), 파일은 최근 수정 순 */
-  eduList: function (me) {
-    const ids = eduFolderIds_(settings_()['교육자료폴더ID']);
-    if (!ids.length) return { configured: false };
-    const groups = [], folders = [], failed = [];
-    let count = 0;
-    const walk = function (f, name, depth) {
-      const files = [], it = f.getFiles();
-      while (it.hasNext() && count < 500) {
-        const x = it.next(), mime = x.getMimeType ? String(x.getMimeType() || '') : '', fid = x.getId();
-        const g = EDU_GOOGLE_[mime];
-        if (mime === 'application/vnd.google-apps.shortcut' || mime === 'application/vnd.google-apps.folder') continue;
-        count++;
-        files.push({
-          id: fid, name: x.getName(), updated: Utilities.formatDate(x.getLastUpdated(), TZ, 'yyyy-MM-dd HH:mm'), size: x.getSize(), url: x.getUrl(),
-          kind: g ? g[0] : (String(x.getName()).match(/\.([A-Za-z0-9]{1,5})$/) || ['', ''])[1].toUpperCase(),
-          // 구글 문서·슬라이드·시트는 파일이 아니라서 PDF·엑셀로 바꿔 내려받습니다. 그 밖의 구글 형식(설문 등)은 열기만 됩니다
-          download: g ? 'https://docs.google.com/' + g[1] + '/d/' + fid + '/export?format=' + g[2] : mime.indexOf('application/vnd.google-apps') === 0 ? '' : 'https://drive.google.com/uc?export=download&id=' + fid,
-        });
-      }
-      if (files.length) groups.push({ name: name, files: files.sort(function (a, b) { return a.updated < b.updated ? 1 : -1; }) });
-      if (depth >= 2) return;
-      const subs = f.getFolders(), list = [];
-      while (subs.hasNext()) list.push(subs.next());
-      list.sort(function (a, b) { return a.getName() < b.getName() ? -1 : 1; }).forEach(function (sub) { walk(sub, (name ? name + ' › ' : '') + sub.getName(), depth + 1); });
-    };
-    // 폴더를 여러 개 넣으면 폴더 이름이 분류 앞에 붙습니다(예: '제안서 레퍼런스 › HTML'). 하나가 안 열려도 나머지는 보여 줍니다
-    ids.forEach(function (id, i) {
-      try {
-        const folder = DriveApp.getFolderById(id), nm = folder.getName();
-        folders.push({ name: nm, url: folder.getUrl() });
-        walk(folder, ids.length > 1 ? nm : '', 0);
-      } catch (e) {
-        if (ids.length === 1) throw e;
-        failed.push(i + 1);
-      }
-    });
-    return { configured: true, folderUrl: folders.length ? folders[0].url : '', folders: folders, failed: failed, groups: groups, total: count };
-  },
-
-  /** 교육자료 삭제(팀장만). 교육자료 폴더 안의 파일만, 드라이브 휴지통으로 보냅니다(30일 안에 되살릴 수 있음) */
-  eduDelete: function (me, p) {
-    needLead_(me);
-    const ids = eduFolderIds_(settings_()['교육자료폴더ID']), want = String(p.id || '');
-    if (!ids.length || !want) throw new Error('지울 파일을 찾을 수 없습니다.');
-    let hit = null;
-    const walk = function (f, depth) {
-      const it = f.getFiles();
-      while (!hit && it.hasNext()) { const x = it.next(); if (x.getId() === want) hit = x; }
-      if (hit || depth >= 2) return;
-      const subs = f.getFolders();
-      while (!hit && subs.hasNext()) walk(subs.next(), depth + 1);
-    };
-    ids.forEach(function (id) { if (!hit) { try { walk(DriveApp.getFolderById(id), 0); } catch (e) {} } });
-    if (!hit) throw new Error('교육자료 폴더에 없는 파일입니다. 이미 지워졌을 수 있어요.');
-    const name = hit.getName();
-    hit.setTrashed(true);
-    return name;
-  },
+  /* 교육자료·제안서 레퍼런스 (구글 드라이브 폴더): 폴더 안의 폴더 = 분류(두 단계까지), 파일은 최근 수정 순. 삭제는 팀장만(드라이브 휴지통) */
+  eduList: function (me) { return driveDocs_('교육자료폴더ID'); },
+  eduDelete: function (me, p) { needLead_(me); return driveDocsDelete_('교육자료폴더ID', p.id, '교육자료'); },
+  refList: function (me) { return driveDocs_('제안서폴더ID'); },
+  refDelete: function (me, p) { needLead_(me); return driveDocsDelete_('제안서폴더ID', p.id, '제안서'); },
 
   /* 매체별 가이드 */
   guideList: function () {
@@ -1252,6 +1200,65 @@ function roundAmt_(x, target) {
   if (target >= 10000) return Math.ceil(x / 1000) * 1000;
   if (Number.isInteger(Number(target))) return Math.ceil(x * 10) / 10;
   return Math.round(x * 100) / 100;
+}
+
+/** 설정 key 에 적힌 드라이브 폴더(여러 개 가능)의 파일 목록 */
+function driveDocs_(key) {
+    const ids = eduFolderIds_(settings_()[key]);
+    if (!ids.length) return { configured: false };
+    const groups = [], folders = [], failed = [];
+    let count = 0;
+    const walk = function (f, name, depth) {
+      const files = [], it = f.getFiles();
+      while (it.hasNext() && count < 500) {
+        const x = it.next(), mime = x.getMimeType ? String(x.getMimeType() || '') : '', fid = x.getId();
+        const g = EDU_GOOGLE_[mime];
+        if (mime === 'application/vnd.google-apps.shortcut' || mime === 'application/vnd.google-apps.folder') continue;
+        count++;
+        files.push({
+          id: fid, name: x.getName(), updated: Utilities.formatDate(x.getLastUpdated(), TZ, 'yyyy-MM-dd HH:mm'), size: x.getSize(), url: x.getUrl(),
+          kind: g ? g[0] : (String(x.getName()).match(/\.([A-Za-z0-9]{1,5})$/) || ['', ''])[1].toUpperCase(),
+          // 구글 문서·슬라이드·시트는 파일이 아니라서 PDF·엑셀로 바꿔 내려받습니다. 그 밖의 구글 형식(설문 등)은 열기만 됩니다
+          download: g ? 'https://docs.google.com/' + g[1] + '/d/' + fid + '/export?format=' + g[2] : mime.indexOf('application/vnd.google-apps') === 0 ? '' : 'https://drive.google.com/uc?export=download&id=' + fid,
+        });
+      }
+      if (files.length) groups.push({ name: name, files: files.sort(function (a, b) { return a.updated < b.updated ? 1 : -1; }) });
+      if (depth >= 2) return;
+      const subs = f.getFolders(), list = [];
+      while (subs.hasNext()) list.push(subs.next());
+      list.sort(function (a, b) { return a.getName() < b.getName() ? -1 : 1; }).forEach(function (sub) { walk(sub, (name ? name + ' › ' : '') + sub.getName(), depth + 1); });
+    };
+    // 폴더를 여러 개 넣으면 폴더 이름이 분류 앞에 붙습니다(예: '제안서 레퍼런스 › HTML'). 하나가 안 열려도 나머지는 보여 줍니다
+    ids.forEach(function (id, i) {
+      try {
+        const folder = DriveApp.getFolderById(id), nm = folder.getName();
+        folders.push({ name: nm, url: folder.getUrl() });
+        walk(folder, ids.length > 1 ? nm : '', 0);
+      } catch (e) {
+        if (ids.length === 1) throw e;
+        failed.push(i + 1);
+      }
+    });
+    return { configured: true, folderUrl: folders.length ? folders[0].url : '', folders: folders, failed: failed, groups: groups, total: count };
+}
+
+/** 그 폴더 안의 파일만 드라이브 휴지통으로 보냅니다(30일 안에 되살릴 수 있음). 팀장 확인은 부르는 쪽에서 */
+function driveDocsDelete_(key, fileId, label) {
+    const ids = eduFolderIds_(settings_()[key]), want = String(fileId || '');
+    if (!ids.length || !want) throw new Error('지울 파일을 찾을 수 없습니다.');
+    let hit = null;
+    const walk = function (f, depth) {
+      const it = f.getFiles();
+      while (!hit && it.hasNext()) { const x = it.next(); if (x.getId() === want) hit = x; }
+      if (hit || depth >= 2) return;
+      const subs = f.getFolders();
+      while (!hit && subs.hasNext()) walk(subs.next(), depth + 1);
+    };
+    ids.forEach(function (id) { if (!hit) { try { walk(DriveApp.getFolderById(id), 0); } catch (e) {} } });
+    if (!hit) throw new Error(label + ' 폴더에 없는 파일입니다. 이미 지워졌을 수 있어요.');
+    const name = hit.getName();
+    hit.setTrashed(true);
+    return name;
 }
 
 /* 교육자료: 구글 형식 → [표시 이름, 주소 종류, 내려받을 형식] */
@@ -1758,7 +1765,7 @@ function todayBundle_(m) {
 
 /* ── 이용 기록: 스크립트 저장소에 하루치를 모았다가, 다음 날 첫 요청 때 '이용기록' 시트에 한 번에 씀 ── */
 const USAGE_TAB_ = {
-  bootstrap: '접속', perf: '실적', goalList: '액션플랜', leadList: '영업노트', taskList: '할일', noticeList: '공지', solutions: '솔루션', eduList: '교육자료',
+  bootstrap: '접속', perf: '실적', goalList: '액션플랜', leadList: '영업노트', taskList: '할일', noticeList: '공지', solutions: '솔루션', eduList: '교육자료', refList: '제안서',
   guideList: '가이드', calendar: '캘린더', teamStats: '팀현황', adList: '광고관리',
 };
 

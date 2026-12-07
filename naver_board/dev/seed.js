@@ -4,7 +4,7 @@
   insert_('팀원',{'이메일':A,'이름':'팀원A','역할':'팀원','담당자명':'팀원A','사용':'Y'});
   insert_('팀원',{'이메일':C,'이름':'팀원C','역할':'팀원','담당자명':'팀원C','사용':'Y'});
   update_('팀원','이메일',LEAD,{'이름':'팀장','담당자명':'팀장'});
-  update_('설정','키','솔루션폴더ID',{'값':'https://drive.google.com/drive/folders/abc'}); update_('설정','키','교육자료폴더ID',{'값':'https://drive.google.com/drive/folders/edu?usp=sharing'});
+  update_('설정','키','솔루션폴더ID',{'값':'https://drive.google.com/drive/folders/abc'}); update_('설정','키','교육자료폴더ID',{'값':'https://drive.google.com/drive/folders/edu?usp=sharing'}); update_('설정','키','제안서폴더ID',{'값':'https://drive.google.com/drive/folders/ref'});
   const T=today_();
   const run=(u,a,p)=>{ window.__USER=u; const r=JSON.parse(api(a,p)); if(!r.ok) throw new Error(a+': '+r.error); return r.data; };
   run(LEAD,'noticeSave',{type:'팀장 공지',title:'11월 마감 일정 안내',body:'이번 달 매출 마감은 28일입니다.\n세금계산서 요청은 7일까지.',important:true});
