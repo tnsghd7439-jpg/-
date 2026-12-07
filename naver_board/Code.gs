@@ -2330,7 +2330,9 @@ const KICK_WF = { '오늘점검': 'board-sa.yml', '인트라넷': 'board-sync.ym
 function ensureKick_() {
   try {
     const props = PropertiesService.getScriptProperties();
-    if (props.getProperty('KICK_READY') === '2') return;
+    // 기본 설정 줄 수를 같이 적어 둔다 → 새 설정이 생기면(예: 교육자료폴더ID) 다음에 팀장이 열 때 그 줄이 자동으로 추가된다
+    const ready = '2:' + DEFAULT_SETTINGS.length;
+    if (props.getProperty('KICK_READY') === ready) return;
     // 설정 탭에 없는 기본 설정만 한 번에 추가(setup 을 다시 돌리지 않아도 되게)
     const have = rows_('설정').map(function (r) { return r['키']; });
     const add = DEFAULT_SETTINGS.filter(function (d) { return have.indexOf(d[0]) < 0; })
@@ -2339,7 +2341,7 @@ function ensureKick_() {
     if (!ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'kickRunner'; })) {
       ScriptApp.newTrigger('kickRunner').timeBased().everyMinutes(10).create();
     }
-    props.setProperty('KICK_READY', '2');
+    props.setProperty('KICK_READY', ready);
   } catch (e) { /* 다음에 다시 */ }
 }
 
