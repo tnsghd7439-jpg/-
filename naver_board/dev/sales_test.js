@@ -61,6 +61,17 @@ const { chromium } = require('playwright');
       const n1 = run(L, 'solutions').data.list.reduce((t, x) => t + 1 + x.older.length, 0);
       out.sol = [n0, n1, byA.ok, out1.ok, d1.data, d3.data, top[0].gone, top[1].gone, sub[0].gone].join('|');
       update_('설정', '키', '솔루션폴더ID', { '값': '' }); DriveApp.getFolderById = old; MEMO_ = {}; }
+    { // 교육자료: 폴더 = 분류, 구글 문서는 PDF로, 삭제는 팀장만
+      const mk = (id, name, mime) => ({ id, name, gone: false, getId() { return this.id; }, getName() { return this.name; }, getMimeType: () => mime || 'application/pdf', getLastUpdated: () => new Date(0), getSize: () => 3 * 1048576, getUrl: () => 'https://drive/' + id, setTrashed(v) { this.gone = v; } });
+      const it = (a) => { let i = 0; return { hasNext: () => i < a.length, next: () => a[i++] }; };
+      const top = [mk('e1', '신입 교육.pdf'), mk('e2', '네이버 검색광고 기초', 'application/vnd.google-apps.presentation'), mk('e9', '바로가기', 'application/vnd.google-apps.shortcut')], deep = [mk('e3', '심화 GFA.pptx', 'x')];
+      const dir = (name, files, subs) => ({ getName: () => name, getUrl: () => 'fu', getFiles: () => it(files.filter(f => !f.gone)), getFolders: () => it(subs || []) });
+      const old = DriveApp.getFolderById; DriveApp.getFolderById = () => dir('', top, [dir('심화', [], [dir('GFA', deep)])]);
+      window.__USER = L; MEMO_ = {};
+      const v = run(A, 'eduList').data, g2 = v.groups.find(g => /GFA/.test(g.name));
+      const byA = run(A, 'eduDelete', { id: 'e1' }), bad = run(L, 'eduDelete', { id: 'zzz' }), d3 = run(L, 'eduDelete', { id: 'e3' });
+      out.edu = [v.total, v.groups.length, g2 && g2.name, v.groups[0].files.find(f => f.id === 'e2').download, v.groups[0].files.find(f => f.id === 'e1').download, byA.ok, bad.ok, d3.data, run(A, 'eduList').data.total].join('|');
+      DriveApp.getFolderById = old; MEMO_ = {}; }
     run(L, 'noticeSave', { type: '팀장 공지', title: '중요 고정 공지', body: '오늘 점검에 항상 보여야 함', important: true });
     window.__USER = A;
     return out;
@@ -69,6 +80,7 @@ const { chromium } = require('playwright');
   ok('setup 을 외부인이 불러도 팀원으로 들어가지 않음', r.stranger === false);
   ok('setup 은 팀원이 있으면 팀장만 실행(외부인·팀원 거절)', r.setupNo === 'xmL', r.setupNo);
   ok('솔루션 삭제: 팀장만, 폴더 안 파일만 휴지통으로', r.sol === '3|1|false|false|도구_v1.zip|안쪽.zip|true|false|true', r.sol);
+  ok('교육자료: 팀원도 목록·내려받기, 구글 슬라이드는 PDF, 삭제는 팀장만', r.edu === '3|2|심화 › GFA|https://docs.google.com/presentation/d/e2/export?format=pdf|https://drive.google.com/uc?export=download&id=e1|false|false|심화 GFA.pptx|2', r.edu);
   ok('여러 줄 지우기(이어진 줄 묶음)가 정확함', r.rm === '3:x3,x5', r.rm);
   ok('뒤에서 미리 받는 요청은 이용 횟수에 안 들어감', r.quiet === '0/1', r.quiet);
   ok('메뉴에서 할일·영업노트 빠짐', !/sales|task/.test(r.tabs), r.tabs);
