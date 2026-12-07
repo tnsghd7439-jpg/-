@@ -47,6 +47,9 @@
   .nav-item.on .nb{background:#fff;color:var(--g900)}
   .nav-item.on .nb.red{background:#fff;color:var(--bad)}
   .side-foot{margin-top:auto;padding:14px 8px 0;font-size:var(--fs-xs);color:var(--ink3)}
+  .edu-row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line)}
+  .edu-row:first-of-type{border-top:0}
+  .edu-nm{min-width:0;overflow-wrap:anywhere} .edu-nm a{font-weight:700;color:inherit}
   .linkbtn{background:none;border:none;color:var(--g600);font-weight:700;text-decoration:underline;text-underline-offset:3px;padding:2px}
   .mainwrap{min-width:0}
   main{max-width:1440px;padding:28px 40px 64px;min-height:60vh}
@@ -353,7 +356,7 @@ var HOUR = 60 * 60 * 1000;
 /* 빠른 화면: 읽기 요청은 마지막 결과를 먼저 보여주고(이 PC에 저장), 뒤에서 새로 받아 바뀌었으면 다시 그림.
    30초 안에 다시 열면 서버에 묻지 않음. 저장·삭제·체크 같은 쓰기 뒤에는 모두 지우고 새로 받음.
    1 = 이 PC에도 저장(다음에 열 때 바로 보임), 2 = 창을 닫으면 사라짐(연락처가 있는 영업노트) */
-var READS = { bootstrap: 1, perf: 1, checkView: 1, goalList: 1, failureList: 1, taskList: 1, noticeList: 1, mediaNoticeList: 1, calendar: 1, teamStats: 1, usageStats: 1, solutions: 1, guideList: 1, adList: 1, adTrackView: 2, leadList: 2, today: 2 };
+var READS = { bootstrap: 1, perf: 1, checkView: 1, goalList: 1, failureList: 1, taskList: 1, noticeList: 1, mediaNoticeList: 1, calendar: 1, teamStats: 1, usageStats: 1, solutions: 1, eduList: 1, guideList: 1, adList: 1, adTrackView: 2, leadList: 2, today: 2 };
 var CACHE = {}, FRESH_MS = 30000, CV = 'oc1:';
 function ckey(a, p) { return a + '|' + JSON.stringify(p || {}); }
 function cget(k) {
@@ -371,7 +374,7 @@ function cclear() {
 }
 var _redraw;
 var USES = { check: ['checkView', 'perf', 'goalList', 'noticeList'], perf: ['perf'], plan: ['goalList', 'failureList', 'today'], notice: ['noticeList', 'mediaNoticeList'],
-  calendar: ['calendar'], solution: ['solutions'], guide: ['guideList'], admin: ['teamStats', 'usageStats'], ad: ['adList'] };
+  calendar: ['calendar'], solution: ['solutions'], edu: ['eduList'], guide: ['guideList'], admin: ['teamStats', 'usageStats'], ad: ['adList'] };
 function freshArrived(a) {
   if (a === 'bootstrap') return;  // start()가 따로 처리
   if (USES[CUR] && USES[CUR].indexOf(a) < 0) return;   // 지금 화면이 쓰지 않는 요청이면 다시 그리지 않음(펼친 줄·스크롤 유지)
@@ -380,7 +383,7 @@ function freshArrived(a) {
     var ae = document.activeElement;
     if (!CUR || CUR === 'more' || ($('modal') && !$('modal').hidden) || (ae && /INPUT|SELECT|TEXTAREA/.test(ae.tagName) && $('view').contains(ae))) return;
     var y = window.scrollY;
-    ({ perf: viewPerf, check: viewCheck, ad: viewAd, plan: viewPlan, sales: viewSales, task: viewTask, notice: viewNotice, solution: viewSolution, guide: viewGuide, calendar: viewCalendar, admin: viewAdmin }[CUR] || function () {})();
+    ({ perf: viewPerf, check: viewCheck, ad: viewAd, plan: viewPlan, sales: viewSales, task: viewTask, notice: viewNotice, solution: viewSolution, edu: viewEdu, guide: viewGuide, calendar: viewCalendar, admin: viewAdmin }[CUR] || function () {})();
     setTimeout(function () { try { window.scrollTo(0, y); } catch (e) {} }, 60);
   }, 150);
 }
@@ -417,7 +420,7 @@ function net(action, payload) {
   });
 }
 /* 이 요청이 '어느 탭을 연 것'으로 세어지는지. 다른 탭에서 뒤로 받는 것은 이용 횟수에 넣지 않음 */
-var OWNER = { perf: 'perf', checkView: 'check', goalList: 'plan', noticeList: 'notice', solutions: 'solution', guideList: 'guide', calendar: 'calendar', teamStats: 'admin', adList: 'ad' };
+var OWNER = { perf: 'perf', checkView: 'check', goalList: 'plan', noticeList: 'notice', solutions: 'solution', eduList: 'edu', guideList: 'guide', calendar: 'calendar', teamStats: 'admin', adList: 'ad' };
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
 function $(id) { return document.getElementById(id); }
 function isLead() { return B && B.me.role === 'lead'; }
@@ -510,9 +513,9 @@ function prefetch() {
 }
 
 /* 메뉴: PC 왼쪽 4묶음(오늘·성과·자료·팀장 전용), 모바일 아래 5칸(점검·실적·액션플랜·공지·더보기) */
-var NAV_GROUPS = [['오늘', ['check', 'ad', 'calendar']], ['성과', ['perf', 'plan']], ['자료', ['notice', 'solution', 'guide']]];
+var NAV_GROUPS = [['오늘', ['check', 'ad', 'calendar']], ['성과', ['perf', 'plan']], ['자료', ['notice', 'solution', 'edu', 'guide']]];
 var BOTTOM = ['check', 'perf', 'plan', 'notice'];   // 휴대폰 아래 탭(나머지는 더보기)
-var NAV_SHORT = { check: '점검', ad: '광고 관리', task: '할일', sales: '영업노트', perf: '실적', plan: '액션플랜', calendar: '캘린더', notice: '공지', solution: '솔루션', guide: '가이드', admin: '팀 현황' };
+var NAV_SHORT = { check: '점검', ad: '광고 관리', task: '할일', sales: '영업노트', perf: '실적', plan: '액션플랜', calendar: '캘린더', notice: '공지', solution: '솔루션', edu: '교육자료', guide: '가이드', admin: '팀 현황' };
 function navBadges() {
   var b = B.badges || {};
   // 빨강 = 오늘 손댈 것, 연초록 = 남은 개수, 0이면 숨김
@@ -564,7 +567,7 @@ function go(id) {
   CUR = id; store('ob-tab', id); drawTabs();
   $('view').innerHTML = '<div class="loading">불러오는 중…</div>';
   if (id !== 'more' && window.scrollTo) try { window.scrollTo(0, 0); } catch (e) {}
-  ({ more: viewMore, perf: viewPerf, check: viewCheck, ad: viewAd, plan: viewPlan, sales: viewSales, task: viewTask, notice: viewNotice, solution: viewSolution, guide: viewGuide, calendar: viewCalendar, admin: viewAdmin }[id] || viewPlan)();
+  ({ more: viewMore, perf: viewPerf, check: viewCheck, ad: viewAd, plan: viewPlan, sales: viewSales, task: viewTask, notice: viewNotice, solution: viewSolution, edu: viewEdu, guide: viewGuide, calendar: viewCalendar, admin: viewAdmin }[id] || viewPlan)();
 }
 function refreshBadges() { return call('badges').then(function (b) { B.badges = b; drawTabs(); return b; }); }
 
@@ -824,7 +827,7 @@ function parseTodos(data) {
 
 /* ───────── 이용 현황 (팀장) ───────── */
 function usageBlock(u) {
-  var tabs = ['실적', '액션플랜', '영업노트', '할일', '공지', '캘린더', '솔루션', '가이드'];
+  var tabs = ['실적', '액션플랜', '영업노트', '할일', '공지', '캘린더', '솔루션', '교육자료', '가이드'];
   return '<div class="sec"><h3>이용 현황 <span class="muted small">' + esc(u.month) + ' · 근무일 ' + u.workdays + '일</span></h3>'
     + '<p class="muted small" style="margin:-6px 0 10px">접속·탭 사용은 자동으로 기록됩니다. 공지 확인 시간은 공지가 올라온 뒤 확인을 누르기까지 걸린 평균입니다.</p>'
     + '<div class="scroll"><table class="tbl"><tr><th>팀원</th><th class="r">접속일</th><th class="r">접속</th><th>마지막 접속</th>' + tabs.map(function (t) { return '<th class="r">' + t + '</th>'; }).join('')
@@ -1437,6 +1440,47 @@ function viewSolution() {
     }
     $('view').innerHTML = h;
   }).catch(function (e) { $('view').innerHTML = '<div class="fatal">솔루션 폴더를 열 수 없어요: ' + esc(e.message) + '<br><span class="small">폴더 주소가 맞는지, 보드를 배포한 계정이 그 폴더를 볼 수 있는지 확인하세요.</span></div>'; });
+}
+
+/* ───────── 교육자료 (구글 드라이브 폴더) ───────── */
+function viewEdu() {
+  call('eduList').then(function (d) {
+    if (CUR !== 'edu') return;   // 그 사이 다른 탭으로 옮겼으면 그리지 않음
+    window._edu = d;
+    var h = '<div class="head"><div><h2>교육자료</h2><p>팀 교육자료 모음입니다. 내려받아 보세요. 드라이브 폴더에 파일을 올리면 여기에 바로 보입니다.</p></div>'
+      + (d.configured && isLead() ? '<a class="btn" href="' + esc(d.folderUrl) + '" target="_blank" rel="noopener">드라이브 폴더 열기</a>' : '') + '</div>';
+    if (!d.configured) {
+      h += '<div class="empty"><b>교육자료 폴더가 아직 연결되지 않았어요</b>' + (isLead() ? '원보드 시트의 <code>설정</code> 탭에서 <code>교육자료폴더ID</code> 값에 드라이브 폴더 주소를 붙여넣으세요.' : '팀장이 폴더를 연결하면 여기에 나타나요.') + '</div>';
+    } else if (!d.total) {
+      h += '<div class="empty"><b>폴더가 비어 있어요</b>' + (isLead() ? '교육자료 파일을 폴더에 올리면 바로 보입니다.' : '팀장이 자료를 올리면 여기에 나타나요.') + '</div>';
+    } else {
+      h += '<input type="search" id="edu_q" placeholder="자료 이름으로 찾기 · 전체 ' + d.total + '개" oninput="eduDraw()" style="width:100%;max-width:360px;margin-bottom:12px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--paper);font:inherit" aria-label="자료 찾기"><div id="edu_list"></div>';
+    }
+    $('view').innerHTML = h;
+    if (d.configured && d.total) eduDraw();
+  }).catch(function (e) { if (CUR === 'edu') $('view').innerHTML = '<div class="fatal">교육자료 폴더를 열 수 없어요: ' + esc(e.message) + '<br><span class="small">폴더 주소가 맞는지, 보드를 배포한 계정이 그 폴더를 볼 수 있는지 확인하세요.</span></div>'; });
+}
+function eduDraw() {
+  var d = window._edu || {}, q = val('edu_q').trim().toLowerCase(), n = 0;
+  var h = (d.groups || []).map(function (g) {
+    var fs = g.files.filter(function (f) { return !q || (f.name + ' ' + g.name).toLowerCase().indexOf(q) >= 0; });
+    if (!fs.length) return '';
+    n += fs.length;
+    return '<div class="card" style="margin-bottom:12px"><div class="ct"><span class="t">' + esc(g.name || '전체 자료') + '</span><span class="muted small">' + fs.length + '개</span></div>'
+      + fs.map(function (f) {
+        return '<div class="edu-row"><div class="edu-nm"><a href="' + esc(f.url) + '" target="_blank" rel="noopener">' + esc(f.name) + '</a>'
+          + '<div class="meta">' + [f.kind, f.updated.slice(0, 10), f.size ? (f.size >= 1048576 ? (f.size / 1048576).toFixed(1) + 'MB' : Math.max(1, Math.round(f.size / 1024)).toLocaleString() + 'KB') : ''].filter(Boolean).map(esc).join(' · ') + '</div></div>'
+          + '<div class="row" style="flex-wrap:nowrap">' + (f.download ? '<a class="btn pri sm" href="' + esc(f.download) + '" target="_blank" rel="noopener">내려받기</a>' : '<a class="btn sm" href="' + esc(f.url) + '" target="_blank" rel="noopener">열기</a>')
+          + (isLead() ? '<button class="btn sm no" onclick="eduDel(\'' + esc(f.id) + '\')">삭제</button>' : '') + '</div></div>';
+      }).join('') + '</div>';
+  }).join('');
+  $('edu_list').innerHTML = n ? h : '<div class="empty"><b>찾는 자료가 없어요</b>다른 말로 찾아보세요.</div>';
+}
+/** 교육자료 삭제(팀장만): 드라이브 휴지통으로 보냄 */
+function eduDel(id) {
+  var f = null; ((window._edu || {}).groups || []).forEach(function (g) { g.files.forEach(function (x) { if (x.id === id) f = x; }); });
+  if (!confirm('"' + (f ? f.name : '이 파일') + '" 을(를) 지울까요?\n드라이브 휴지통으로 가며, 30일 안에는 되살릴 수 있어요.')) return;
+  call('eduDelete', { id: id }).then(function (name) { toast('지웠어요 · ' + name); viewEdu(); }).catch(fail);
 }
 
 /** 솔루션 파일 삭제(팀장만): 드라이브 휴지통으로 보냄 */
