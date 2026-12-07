@@ -1416,6 +1416,7 @@ function eventDel(id) { if (!confirm('이 일정을 삭제할까요?')) return; 
 function viewSolution() {
   call('solutions').then(function (d) {
     if (CUR !== 'solution') return;   // 그 사이 다른 탭으로 옮겼으면 그리지 않음
+    window._sols = d.list || [];
     var h = '<div class="head"><div><h2>솔루션</h2><p>팀장이 만든 업무 프로그램입니다. 드라이브 폴더에 새 버전을 올리면 여기서 자동으로 최신 버전이 보입니다.</p></div>'
       + (d.configured ? '<a class="btn" href="' + esc(d.folderUrl) + '" target="_blank" rel="noopener">드라이브 폴더 열기</a>' : '') + '</div>';
     if (!d.configured) {
@@ -1428,13 +1429,21 @@ function viewSolution() {
         return '<div class="card"><div class="ct"><span class="t">' + esc(s.name) + '</span><span class="tag">최신</span></div>'
           + '<div class="meta">' + esc(l.name) + ' · ' + esc(l.updated) + ' · ' + (l.size ? Math.max(1, Math.round(l.size / 1024)).toLocaleString() + 'KB' : '') + '</div>'
           + (l.desc ? '<div class="body small">' + esc(l.desc) + '</div>' : '')
-          + '<div class="row" style="margin-top:10px"><a class="btn pri sm" href="' + esc(l.download) + '" target="_blank" rel="noopener" onclick="google.script.run.api(\'track\',{kind:\'download\'})">내려받기</a><a class="btn ghost sm" href="' + esc(l.url) + '" target="_blank" rel="noopener">드라이브에서 보기</a></div>'
-          + (s.older.length ? '<details><summary>이전 버전 ' + s.older.length + '개</summary>' + s.older.map(function (o) { return '<div class="small" style="padding:3px 0"><a href="' + esc(o.download) + '" target="_blank" rel="noopener">' + esc(o.name) + '</a> <span class="muted">' + esc(o.updated) + '</span></div>'; }).join('') + '</details>' : '')
+          + '<div class="row" style="margin-top:10px"><a class="btn pri sm" href="' + esc(l.download) + '" target="_blank" rel="noopener" onclick="google.script.run.api(\'track\',{kind:\'download\'})">내려받기</a><a class="btn ghost sm" href="' + esc(l.url) + '" target="_blank" rel="noopener">드라이브에서 보기</a>'
+            + (isLead() ? '<button class="btn sm no" style="margin-left:auto" onclick="solDel(\'' + esc(l.id) + '\')">삭제</button>' : '') + '</div>'
+          + (s.older.length ? '<details><summary>이전 버전 ' + s.older.length + '개</summary>' + s.older.map(function (o) { return '<div class="small" style="padding:3px 0"><a href="' + esc(o.download) + '" target="_blank" rel="noopener">' + esc(o.name) + '</a> <span class="muted">' + esc(o.updated) + '</span>' + (isLead() ? ' <button class="linkbtn" onclick="solDel(\'' + esc(o.id) + '\')">삭제</button>' : '') + '</div>'; }).join('') + '</details>' : '')
           + '</div>';
       }).join('') + '</div>';
     }
     $('view').innerHTML = h;
   }).catch(function (e) { $('view').innerHTML = '<div class="fatal">솔루션 폴더를 열 수 없어요: ' + esc(e.message) + '<br><span class="small">폴더 주소가 맞는지, 보드를 배포한 계정이 그 폴더를 볼 수 있는지 확인하세요.</span></div>'; });
+}
+
+/** 솔루션 파일 삭제(팀장만): 드라이브 휴지통으로 보냄 */
+function solDel(id) {
+  var f = null; (window._sols || []).forEach(function (s) { [s.latest].concat(s.older).forEach(function (x) { if (x.id === id) f = x; }); });
+  if (!confirm('"' + (f ? f.name : '이 파일') + '" 을(를) 지울까요?\n드라이브 휴지통으로 가며, 30일 안에는 되살릴 수 있어요.')) return;
+  call('solutionDelete', { id: id }).then(function (name) { toast('지웠어요 · ' + name); viewSolution(); }).catch(fail);
 }
 
 /* ───────── 매체별 가이드 ───────── */
