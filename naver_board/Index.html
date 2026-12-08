@@ -850,6 +850,27 @@ function pinnedNotices(list) {
     return '<div class="pin"><div class="ct"><span class="tag bad">중요</span><span class="t">' + esc(n.title) + '</span><span class="meta">' + esc(n.author) + ' · ' + esc(String(n.at).slice(5, 10)) + '</span></div><div class="body small">' + linkify(n.body) + '</div></div>';
   }).join('') + '</div>';
 }
+/** 인턴 3개월 목표(입사일~3개월 합산 매출). 오늘 점검·계정별 실적 맨 위. 이미 받은 실적(perf.interns)만 씀 */
+function internCard(perf) {
+  var list = (perf && perf.interns) || []; if (!list.length) return '';
+  var day = function (a, b) { return Math.round((new Date(b + 'T00:00:00Z') - new Date(a + 'T00:00:00Z')) / 864e5); };
+  return list.map(function (n) {
+    var pct = n.target ? Math.round(n.sum / n.target * 1000) / 10 : 0, done = n.sum >= n.target, over = n.today > n.end;
+    var left = Math.max(0, n.target - n.sum), dleft = over ? 0 : day(n.today, n.end) + 1;
+    var total = day(n.joined, n.end) + 1, passed = Math.min(total, Math.max(0, day(n.joined, over ? n.end : n.today) + 1));
+    var behind = !done && !over && pct < passed / total * 100 - 5;
+    var tag = done ? '<span class="tag ok">달성</span>' : over ? '<span class="tag bad">기간 종료 · 미달</span>' : behind ? '<span class="tag warn">진도 느림</span>' : '';
+    var color = done ? 'var(--ok)' : over ? 'var(--bad)' : behind ? 'var(--warn)' : 'var(--info)';
+    return '<div class="card intern-card" style="margin-bottom:16px"><div class="ct"><span class="t">' + (isLead() ? esc(n.name) + ' · ' : '') + '인턴 3개월 매출 목표</span>' + tag
+      + '<span class="meta">' + esc(n.joined.slice(2).replace(/-/g, '.')) + ' ~ ' + esc(n.end.slice(2).replace(/-/g, '.')) + (over ? '' : ' · D-' + (dleft - 1)) + '</span></div>'
+      + '<div class="row" style="align-items:baseline;gap:10px;flex-wrap:wrap"><b style="font-size:24px">' + won(n.sum) + '</b><span class="muted">/ ' + won(n.target) + ' · ' + pct + '%</span></div>'
+      + '<div style="height:10px;border-radius:6px;background:var(--line);margin:8px 0;overflow:hidden"><div style="height:100%;width:' + Math.min(100, pct) + '%;background:' + color + '"></div></div>'
+      + '<div class="small muted">' + (done ? '목표를 넘겼어요. ' + won(n.sum - n.target) + ' 초과' : over ? '부족한 금액 ' + won(left)
+        : '남은 금액 <b>' + won(left) + '</b> · 남은 ' + dleft + '일 동안 하루 평균 <b>' + won(left / dleft) + '</b> 필요 · 기간의 ' + Math.round(passed / total * 100) + '% 지남')
+      + ' · 담당 계정 전체 매체 합산(공급가액)' + (n.latest ? ', ' + md(n.latest) + '까지 반영' : '')
+      + (n.partial ? '<br><span style="color:var(--bad)">일별 실적이 ' + md(n.partial) + '부터만 있어 그 전 매출은 빠져 있어요.</span>' : '') + '</div></div>';
+  }).join('');
+}
 /** 오늘 점검 맨 위: 이번 달 누적 매출과 지난달 같은 기간 비교, 이번 달 매출 목표 달성률(팀장 = 팀 또는 고른 팀원, 팀원 = 본인) */
 function monthSummary(perf, goals, label, sa) {
   var x = perf && perf.daily; if (!x) return '';
@@ -911,7 +932,7 @@ function viewCheck() {
   Promise.all([call('checkView', { email: who }), soft(call('perf', { email: isLead() ? who || '' : '' }), null),   // 미리 받아 둔 것과 같은 열쇠로(바로 뜨게)
     soft(call('goalList', { email: isLead() ? who || '' : B.me.email }), []), soft(call('noticeList'), [])]).then(function (r) {
     if (CUR !== 'check') return;   // 그 사이 다른 탭으로 옮겼으면 그리지 않음
-    var d = r[0], top = pinnedNotices(r[3]) + monthSummary(r[1], r[2], whoName, d.empty ? [] : (d.data.accounts || []));
+    var d = r[0], top = pinnedNotices(r[3]) + internCard(r[1]) + monthSummary(r[1], r[2], whoName, d.empty ? [] : (d.data.accounts || []));
     var acc = d.empty ? [] : (d.data.accounts || []);
     var lv = function (a, l) { return (a.alerts || []).some(function (x) { return x.level === l; }); };
     var urgent = acc.filter(function (a) { return lv(a, 'urgent'); }).length;
@@ -1578,6 +1599,7 @@ function viewPerf() {
     if (CUR !== 'perf') return;   // 그 사이 다른 탭으로 옮겼으면 그리지 않음
     var h = '<div class="head"><div><h2>계정별 실적</h2><p>MP AI 기준 매체별·계정별 매출 변화와 AHI가 떨어질 신호를 매일 확인합니다. 금액은 공급가액(VAT 제외) 기준입니다.</p></div>'
       + (isLead() ? '<select style="width:auto" onchange="ST.perfWho=this.value;viewPerf()">' + memberOpts(who, true) + '</select>' : '') + '</div>';
+    h += internCard(d);
     if (d.empty) {
       $('view').innerHTML = h + '<div class="empty"><b>아직 실적 데이터가 연결되지 않았어요</b>팀장 크롬의 알리미가 매일 MP AI 매출을 가져오면 여기에 표시됩니다.'
         + (isLead() ? '<br><span class="small">알리미 아이콘 → <b>처음: 이력 채우기</b>를 한 번 눌러주세요. 담당자 이름은 <code>팀원</code> 탭의 <code>담당자명</code>과 MP AI 담당자 이름이 같아야 합니다. 지금 찾는 이름: ' + esc(d.managers.join(', ')) + '</span>' : '') + '</div>';
