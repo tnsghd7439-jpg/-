@@ -34,7 +34,7 @@ const DEFAULT_SETTINGS = [
   ['솔루션폴더ID', '', '솔루션 파일을 올리는 구글 드라이브 폴더 주소에서 folders/ 뒤의 값'],
   ['교육자료폴더ID', '', '교육자료 탭에 보여 줄 구글 드라이브 폴더 주소(통째로 붙여넣어도 됨). 여러 폴더는 빈칸이나 쉼표로 이어 붙입니다. 폴더 안의 폴더는 분류가 됩니다'],
   ['제안서폴더ID', '', '제안서 레퍼런스 탭에 보여 줄 구글 드라이브 폴더 주소(통째로 붙여넣어도 됨). 여러 폴더는 빈칸이나 쉼표로 이어 붙입니다'],
-  ['인턴_목표매출', '15000000', '인턴이 입사일부터 3개월 동안 채워야 하는 합산 매출(원, 원보드 매출 기준 = 공급가액). 팀원 탭의 인턴 칸에 Y, 입사일 칸에 날짜를 적은 사람에게만 보입니다'],
+  ['인턴_목표단계', '15000000,20000000,30000000', '인턴이 입사일부터 3개월 동안 채울 합산 매출 목표(원, 쉼표로 여러 단계. 첫 번째가 기본 목표). 원보드 매출 기준 = 공급가액. 팀원 탭의 인턴 칸에 Y, 입사일 칸에 날짜를 적은 사람에게만 보입니다'],
   ['보드주소', '', '배포한 원보드 웹 앱 주소(/exec 로 끝남). 알리미가 알림을 누르면 이 주소를 엽니다'],
   ['알림주소', '', '알리미 전용 배포 주소(/exec). 비워두면 보드주소를 씁니다'],
   ['VAT포함매체', '', 'MP AI가 공급가액을 주므로 보통 비워둡니다. 넣은 매체(이름 일부만 맞아도 적용)는 1.1로 나눠 저장'],
@@ -595,14 +595,18 @@ function interns_(me, p, daily) {
   const scope = !isLead_(me) ? all.filter(function (m) { return m.email === me.email; })
     : p && p.email ? all.filter(function (m) { return m.email === low_(p.email); }) : all;
   if (!scope.length) return [];
-  const target = num_(settings_()['인턴_목표매출']) || 15000000;
+  // 목표 단계(작은 것부터). 예전 설정 '인턴_목표매출'(한 단계)만 있는 시트도 그대로 읽습니다
+  const st = settings_();
+  let targets = String(st['인턴_목표단계'] || '').split(/[,\s]+/).map(num_).filter(function (n) { return n > 0; }).sort(function (a, b) { return a - b; });
+  if (!targets.length) targets = [num_(st['인턴_목표매출']) || 15000000, 20000000, 30000000];
+  const target = targets[0];
   const first = daily.reduce(function (a, r) { return !a || r.date < a ? r.date : a; }, '');
   const last = daily.reduce(function (a, r) { return r.date > a ? r.date : a; }, '');
   return scope.map(function (m) {
     const ids = ids_(m).map(low_), end = sameDayAfter_(m.intern, 3);
     let sum = 0;
     daily.forEach(function (r) { if (r.date >= m.intern && r.date <= end && ids.indexOf(low_(r.mgr)) >= 0) sum += r.amt; });
-    return { name: m.name, joined: m.intern, end: end, target: target, sum: sum, today: today_(), latest: last,
+    return { name: m.name, joined: m.intern, end: end, target: target, targets: targets, sum: sum, today: today_(), latest: last,
       // 일별 실적이 입사일보다 늦게 시작하면 앞부분이 빠져 있다는 뜻
       partial: !!first && first > m.intern ? first : '' };
   });
@@ -2391,7 +2395,7 @@ function ensureKick_() {
   try {
     const props = PropertiesService.getScriptProperties();
     // 기본 설정 줄 수를 같이 적어 둔다 → 새 설정이 생기면(예: 교육자료폴더ID) 다음에 팀장이 열 때 그 줄이 자동으로 추가된다
-    const ready = '2:' + DEFAULT_SETTINGS.length;
+    const ready = '3:' + DEFAULT_SETTINGS.length;
     if (props.getProperty('KICK_READY') === ready) return;
     // 설정 탭에 없는 기본 설정만 한 번에 추가(setup 을 다시 돌리지 않아도 되게)
     const have = rows_('설정').map(function (r) { return r['키']; });

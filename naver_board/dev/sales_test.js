@@ -90,9 +90,9 @@ const { chromium } = require('playwright');
       const mine = run(A, 'perf', {}).data.interns, c = run('c@mymp.co.kr', 'perf', {}).data.interns, all = run(L, 'perf', {}).data.interns, lc = run(L, 'perf', { email: 'c@mymp.co.kr' }).data.interns;
       const want = salesRows_(['팀원A', A]).daily.filter(x => x.date >= j).reduce((t, x) => t + x.amt, 0);
       window.__USER = A; const card = internCard({ interns: [Object.assign({}, mine[0], { sum: 1000000 })] }), doneCard = internCard({ interns: [Object.assign({}, mine[0], { sum: 16000000 })] }), late = internCard({ interns: [Object.assign({}, mine[0], { sum: 1000000, today: '2099-01-01' })] });
-      out.intern = [mine.length, c.length, all.length, lc.length, mine[0].joined === j, mine[0].end === sameDayAfter_(j, 3), mine[0].target, Math.round(mine[0].sum) === Math.round(want) && want > 0,
+      out.intern = [mine.length, c.length, all.length, lc.length, mine[0].joined === j, mine[0].end === sameDayAfter_(j, 3), mine[0].target, mine[0].targets.join('/'), Math.round(mine[0].sum) === Math.round(want) && want > 0,
         sameDayAfter_('2026-10-26', 3), sameDayAfter_('2026-11-30', 3), joinDate_('26.10.26'), joinDate_('2026/1/5'), joinDate_('아무말'),
-        /인턴 3개월 매출 목표/.test(card) && /하루 평균/.test(card), /달성/.test(doneCard), /기간 종료/.test(late)].join('|');
+        /인턴 3개월 매출 목표/.test(card) && /1단계 · 기본/.test(card) && /3단계/.test(card) && /하루 /.test(card), /1,500만 달성/.test(doneCard) && !/전 단계/.test(doneCard), /기간 종료/.test(late), /전 단계 달성/.test(internCard({ interns: [Object.assign({}, mine[0], { sum: 31000000 })] }))].join('|');
       update_('팀원', '이메일', A, { '인턴': 'Y', '입사일': '' }); MEMO_ = {}; out.intern += '|' + run(A, 'perf', {}).data.interns.length;
       update_('팀원', '이메일', A, { '인턴': '', '입사일': '' }); MEMO_ = {}; }
     run(L, 'noticeSave', { type: '팀장 공지', title: '중요 고정 공지', body: '오늘 점검에 항상 보여야 함', important: true });
@@ -106,7 +106,7 @@ const { chromium } = require('playwright');
   ok('교육자료: 팀원도 목록·내려받기, 구글 슬라이드는 PDF, 삭제는 팀장만', r.edu === '3|2|심화 › GFA|https://docs.google.com/presentation/d/e2/export?format=pdf|https://drive.google.com/uc?export=download&id=e1|false|false|심화 GFA.pptx|2', r.edu);
   ok('교육자료: 폴더 여러 개(이름이 분류 앞에), 안 열리는 폴더는 건너뜀, 둘째 폴더 파일 삭제', r.edu2 === '교육/제안서 레퍼런스 › HTML|2|2|3|제안서 A.html|true', r.edu2);
   ok('제안서 레퍼런스: 별도 탭·별도 폴더, 교육자료와 섞이지 않음, 삭제는 팀장만', r.ref === '1|HTML|false|false|false|제안서 A.html|false|true', r.ref);
-  ok('인턴 3개월 목표: 본인·팀장만, 입사일~3개월 합산, 날짜 읽기, 달성·종료 표시, 입사일 없으면 안 보임', r.intern === '1|0|1|0|true|true|15000000|true|2027-01-26|2027-02-28|2026-10-26|2026-01-05||true|true|true|0', r.intern);
+  ok('인턴 3개월 목표: 본인·팀장만, 입사일~3개월 합산, 목표 3단계, 날짜 읽기, 달성·종료 표시, 입사일 없으면 안 보임', r.intern === '1|0|1|0|true|true|15000000|15000000/20000000/30000000|true|2027-01-26|2027-02-28|2026-10-26|2026-01-05||true|true|true|true|0', r.intern);
   ok('여러 줄 지우기(이어진 줄 묶음)가 정확함', r.rm === '3:x3,x5', r.rm);
   ok('뒤에서 미리 받는 요청은 이용 횟수에 안 들어감', r.quiet === '0/1', r.quiet);
   ok('메뉴에서 할일·영업노트 빠짐', !/sales|task/.test(r.tabs), r.tabs);
