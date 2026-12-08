@@ -11,7 +11,7 @@ const BUILD = 'dev';
 
 const SCHEMA = {
   '설정': ['키', '값', '설명'],
-  '팀원': ['이메일', '이름', '역할', '담당자명', '사용', '알림코드'],
+  '팀원': ['이메일', '이름', '역할', '담당자명', '사용', '알림코드', '인턴', '입사일'],
   '공지': ['id', '구분', '제목', '내용', '중요', '작성자', '작성일'],
   '공지확인': ['공지id', '이메일', '확인시각'],
   '목표': ['id', '이메일', '기간', '시작일', '종료일', '분류', '제목', '목표수치', '단위', '실행계획',
@@ -34,6 +34,7 @@ const DEFAULT_SETTINGS = [
   ['솔루션폴더ID', '', '솔루션 파일을 올리는 구글 드라이브 폴더 주소에서 folders/ 뒤의 값'],
   ['교육자료폴더ID', '', '교육자료 탭에 보여 줄 구글 드라이브 폴더 주소(통째로 붙여넣어도 됨). 여러 폴더는 빈칸이나 쉼표로 이어 붙입니다. 폴더 안의 폴더는 분류가 됩니다'],
   ['제안서폴더ID', '', '제안서 레퍼런스 탭에 보여 줄 구글 드라이브 폴더 주소(통째로 붙여넣어도 됨). 여러 폴더는 빈칸이나 쉼표로 이어 붙입니다'],
+  ['인턴_목표매출', '15000000', '인턴이 입사일부터 3개월 동안 채워야 하는 합산 매출(원, 원보드 매출 기준 = 공급가액). 팀원 탭의 인턴 칸에 Y, 입사일 칸에 날짜를 적은 사람에게만 보입니다'],
   ['보드주소', '', '배포한 원보드 웹 앱 주소(/exec 로 끝남). 알리미가 알림을 누르면 이 주소를 엽니다'],
   ['알림주소', '', '알리미 전용 배포 주소(/exec). 비워두면 보드주소를 씁니다'],
   ['VAT포함매체', '', 'MP AI가 공급가액을 주므로 보통 비워둡니다. 넣은 매체(이름 일부만 맞아도 적용)는 1.1로 나눠 저장'],
@@ -566,7 +567,44 @@ function members_() {
       email: low_(r['이메일']), name: String(r['이름'] || r['이메일']),
       role: r['역할'] === '팀장' ? 'lead' : 'member', manager: String(r['담당자명'] || r['이름'] || ''),
       code: String(r['알림코드'] || ''),
+      intern: /^(y|yes|o|true|v|체크|인턴|예)$/i.test(String(r['인턴'] === true ? 'y' : r['인턴'] || '').trim()) ? joinDate_(r['입사일']) : '',
     };
+  });
+}
+
+/** 입사일 칸: 2026-10-26 · 2026.10.26 · 2026/10/26 · 26.10.26 모두 읽습니다. 못 읽으면 '' */
+function joinDate_(v) {
+  const m = String(v || '').trim().match(/^(\d{2}|\d{4})\s*[-./년]\s*(\d{1,2})\s*[-./월]\s*(\d{1,2})/);
+  if (!m) return '';
+  const y = m[1].length === 2 ? 2000 + Number(m[1]) : Number(m[1]), mo = Number(m[2]), d = Number(m[3]);
+  if (mo < 1 || mo > 12 || d < 1 || d > 31) return '';
+  return y + '-' + ('0' + mo).slice(-2) + '-' + ('0' + d).slice(-2);
+}
+/** 같은 날짜의 n개월 뒤(10-26 → 01-26). 그 달에 그 날이 없으면 말일(11-30 → 02-28) */
+function sameDayAfter_(date, n) {
+  const m = addMonths_(date.slice(0, 7), n), end = monthEnd_(m), d = m + date.slice(7);
+  return d > end ? end : d;
+}
+
+/**
+ * 인턴 3개월 목표: 입사일 ~ 3개월 뒤 같은 날까지의 합산 매출(이미 읽은 일별 실적만 씀, 시트 읽기 없음).
+ * 팀원 = 본인이 인턴일 때만, 팀장 = 보고 있는 범위(팀 전체 또는 고른 팀원)의 인턴.
+ */
+function interns_(me, p, daily) {
+  const all = members_().filter(function (m) { return m.intern; });
+  const scope = !isLead_(me) ? all.filter(function (m) { return m.email === me.email; })
+    : p && p.email ? all.filter(function (m) { return m.email === low_(p.email); }) : all;
+  if (!scope.length) return [];
+  const target = num_(settings_()['인턴_목표매출']) || 15000000;
+  const first = daily.reduce(function (a, r) { return !a || r.date < a ? r.date : a; }, '');
+  const last = daily.reduce(function (a, r) { return r.date > a ? r.date : a; }, '');
+  return scope.map(function (m) {
+    const ids = ids_(m).map(low_), end = sameDayAfter_(m.intern, 3);
+    let sum = 0;
+    daily.forEach(function (r) { if (r.date >= m.intern && r.date <= end && ids.indexOf(low_(r.mgr)) >= 0) sum += r.amt; });
+    return { name: m.name, joined: m.intern, end: end, target: target, sum: sum, today: today_(), latest: last,
+      // 일별 실적이 입사일보다 늦게 시작하면 앞부분이 빠져 있다는 뜻
+      partial: !!first && first > m.intern ? first : '' };
   });
 }
 
@@ -1382,12 +1420,12 @@ function perf_(me, p) {
   const data = salesRows_(managers);
   const s = settings_();
   if (!data.daily.length && !data.monthly.length) {
-    return { empty: true, managers: managers };
+    return { empty: true, managers: managers, interns: interns_(me, p, []) };
   }
   const names = {};
   data.monthly.concat(data.daily).forEach(function (r) { names[r.media + '|' + r.id] = r.name; });
 
-  const out = { empty: false, managers: managers, migrated: data.migrated, supplement: list_(s['인트라넷보충매체']) };
+  const out = { empty: false, managers: managers, migrated: data.migrated, supplement: list_(s['인트라넷보충매체']), interns: interns_(me, p, data.daily) };
   if (data.daily.length) {
     // 최근일 = 데이터가 다 들어온 날(그날 합계가 앞선 7일 평균의 절반 이상). 아직 덜 들어온 날은 건너뜀(가짜 '소진중단' 방지)
     const byDay = {};
@@ -2360,6 +2398,7 @@ function ensureKick_() {
     const add = DEFAULT_SETTINGS.filter(function (d) { return have.indexOf(d[0]) < 0; })
       .map(function (d) { return { '키': d[0], '값': d[1], '설명': d[2] }; });
     if (add.length) insertMany_('설정', add);
+    ensureCols_('팀원');   // 새 칸(인턴·입사일)이 없으면 제목만 붙임
     if (!ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'kickRunner'; })) {
       ScriptApp.newTrigger('kickRunner').timeBased().everyMinutes(10).create();
     }
