@@ -855,19 +855,29 @@ function internCard(perf) {
   var list = (perf && perf.interns) || []; if (!list.length) return '';
   var day = function (a, b) { return Math.round((new Date(b + 'T00:00:00Z') - new Date(a + 'T00:00:00Z')) / 864e5); };
   return list.map(function (n) {
-    var pct = n.target ? Math.round(n.sum / n.target * 1000) / 10 : 0, done = n.sum >= n.target, over = n.today > n.end;
-    var left = Math.max(0, n.target - n.sum), dleft = over ? 0 : day(n.today, n.end) + 1;
+    var ts = n.targets && n.targets.length ? n.targets : [n.target], base = ts[0], top = ts[ts.length - 1];
+    var over = n.today > n.end, dleft = over ? 0 : day(n.today, n.end) + 1;
     var total = day(n.joined, n.end) + 1, passed = Math.min(total, Math.max(0, day(n.joined, over ? n.end : n.today) + 1));
-    var behind = !done && !over && pct < passed / total * 100 - 5;
-    var tag = done ? '<span class="tag ok">달성</span>' : over ? '<span class="tag bad">기간 종료 · 미달</span>' : behind ? '<span class="tag warn">진도 느림</span>' : '';
+    var pctOf = function (t) { return t ? Math.round(n.sum / t * 1000) / 10 : 0; };
+    var done = n.sum >= base, behind = !done && !over && pctOf(base) < passed / total * 100 - 5;
+    var hit = ts.filter(function (t) { return n.sum >= t; }).length;
+    // 상태는 기본 목표(첫 단계) 기준
+    var tag = hit === ts.length ? '<span class="tag ok">전 단계 달성</span>' : done ? '<span class="tag ok">' + won(ts[hit - 1]) + ' 달성</span>' : over ? '<span class="tag bad">기간 종료 · 미달</span>' : behind ? '<span class="tag warn">진도 느림</span>' : '';
     var color = done ? 'var(--ok)' : over ? 'var(--bad)' : behind ? 'var(--warn)' : 'var(--info)';
+    // 막대는 가장 높은 단계를 끝으로 두고, 단계마다 눈금을 긋습니다
+    var bar = '<div style="position:relative;height:12px;border-radius:6px;background:var(--line);margin:10px 0 4px"><div style="height:100%;border-radius:6px;width:' + Math.min(100, n.sum / top * 100) + '%;background:' + color + '"></div>'
+      + ts.slice(0, -1).map(function (t) { return '<span style="position:absolute;top:-3px;bottom:-3px;left:' + (t / top * 100) + '%;width:2px;background:var(--ink)"></span>'; }).join('') + '</div>';
+    var steps = '<div class="intern-steps" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-top:10px">' + ts.map(function (t, i) {
+      var ok = n.sum >= t, left = t - n.sum;
+      return '<div style="border:1px solid var(--line);border-radius:10px;padding:8px 10px;' + (ok ? 'background:var(--ok-bg, rgba(22,120,74,.08))' : '') + '">'
+        + '<div class="small muted">' + (i + 1) + '단계' + (i === 0 ? ' · 기본' : '') + '</div><b>' + won(t) + '</b> <span class="' + (ok ? 'up' : 'muted') + '">' + (ok ? '달성' : pctOf(t) + '%') + '</span>'
+        + '<div class="small muted">' + (ok ? won(n.sum - t) + ' 초과' : over ? '부족 ' + won(left) : '남은 ' + won(left) + ' · 하루 ' + won(left / dleft)) + '</div></div>';
+    }).join('') + '</div>';
     return '<div class="card intern-card" style="margin-bottom:16px"><div class="ct"><span class="t">' + (isLead() ? esc(n.name) + ' · ' : '') + '인턴 3개월 매출 목표</span>' + tag
       + '<span class="meta">' + esc(n.joined.slice(2).replace(/-/g, '.')) + ' ~ ' + esc(n.end.slice(2).replace(/-/g, '.')) + (over ? '' : ' · D-' + (dleft - 1)) + '</span></div>'
-      + '<div class="row" style="align-items:baseline;gap:10px;flex-wrap:wrap"><b style="font-size:24px">' + won(n.sum) + '</b><span class="muted">/ ' + won(n.target) + ' · ' + pct + '%</span></div>'
-      + '<div style="height:10px;border-radius:6px;background:var(--line);margin:8px 0;overflow:hidden"><div style="height:100%;width:' + Math.min(100, pct) + '%;background:' + color + '"></div></div>'
-      + '<div class="small muted">' + (done ? '목표를 넘겼어요. ' + won(n.sum - n.target) + ' 초과' : over ? '부족한 금액 ' + won(left)
-        : '남은 금액 <b>' + won(left) + '</b> · 남은 ' + dleft + '일 동안 하루 평균 <b>' + won(left / dleft) + '</b> 필요 · 기간의 ' + Math.round(passed / total * 100) + '% 지남')
-      + ' · 담당 계정 전체 매체 합산(공급가액)' + (n.latest ? ', ' + md(n.latest) + '까지 반영' : '')
+      + '<div class="row" style="align-items:baseline;gap:10px;flex-wrap:wrap"><b style="font-size:24px">' + won(n.sum) + '</b><span class="muted">누적 · 기간의 ' + Math.round(passed / total * 100) + '% 지남' + (over ? '' : ' · 남은 ' + dleft + '일') + '</span></div>'
+      + bar + steps
+      + '<div class="small muted" style="margin-top:8px">담당 계정 전체 매체 합산(공급가액)' + (n.latest ? ', ' + md(n.latest) + '까지 반영' : '') + (over ? '' : ' · \'하루\'는 남은 기간 하루 평균 필요 금액')
       + (n.partial ? '<br><span style="color:var(--bad)">일별 실적이 ' + md(n.partial) + '부터만 있어 그 전 매출은 빠져 있어요.</span>' : '') + '</div></div>';
   }).join('');
 }
