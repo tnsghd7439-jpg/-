@@ -35,6 +35,8 @@ const DEFAULT_SETTINGS = [
   ['교육자료폴더ID', '', '교육자료 탭에 보여 줄 구글 드라이브 폴더 주소(통째로 붙여넣어도 됨). 여러 폴더는 빈칸이나 쉼표로 이어 붙입니다. 폴더 안의 폴더는 분류가 됩니다'],
   ['제안서폴더ID', '', '제안서 레퍼런스 탭에 보여 줄 구글 드라이브 폴더 주소(통째로 붙여넣어도 됨). 여러 폴더는 빈칸이나 쉼표로 이어 붙입니다'],
   ['인턴_목표단계', '15000000,20000000,30000000', '인턴이 입사일부터 3개월 동안 채울 합산 매출 목표(원, 쉼표로 여러 단계. 첫 번째가 기본 목표). 원보드 매출 기준 = 공급가액. 팀원 탭의 인턴 칸에 Y, 입사일 칸에 날짜를 적은 사람에게만 보입니다'],
+  ['계정분석_대상', '팀장', '계정 분석 탭에서 매일 분석할 계정의 담당자. 팀장 = 팀장 담당 계정만, 전체 = 팀 전체, 또는 담당자 이름을 쉼표로. 최근 7일 광고비가 있는 계정만 받습니다'],
+  ['계정분석_기준', '70,130,1.5,2', '계정 분석 판정 숫자: 효율 낮음(기준의 몇 % 미만), 키우기(기준의 몇 % 이상), 끄기 검토(구매 0건인데 구매 1건당 비용의 몇 배 이상), 키우기 최소 구매 건수'],
   ['보드주소', '', '배포한 원보드 웹 앱 주소(/exec 로 끝남). 알리미가 알림을 누르면 이 주소를 엽니다'],
   ['알림주소', '', '알리미 전용 배포 주소(/exec). 비워두면 보드주소를 씁니다'],
   ['VAT포함매체', '', 'MP AI가 공급가액을 주므로 보통 비워둡니다. 넣은 매체(이름 일부만 맞아도 적용)는 1.1로 나눠 저장'],
@@ -75,6 +77,7 @@ const TABS = [
   { id: 'perf', name: '계정별 실적' },
   { id: 'check', name: '오늘 점검' },
   { id: 'ad', name: '광고 관리', pilot: true },
+  { id: 'an', name: '계정 분석' },
   { id: 'plan', name: '개인별 액션플랜' },
   { id: 'notice', name: '공지사항' },
   { id: 'solution', name: '솔루션' },
@@ -97,6 +100,7 @@ function doGet(e) {
   if (p.api === 'alerts') return json_(alerts_(p.code || ''));
   if (p.api === 'adAccounts') return json_(adAccounts_(p.code || ''));
   if (p.api === 'saTrack') return json_(saTrack_(p.token || ''));
+  if (p.api === 'saAnalyze') return json_(saAnalyze_(p.token || ''));
   if (p.api === 'saPrev') {
     const tk = settings_()['수집토큰'];
     if (!tk || p.token !== tk) return json_({ ok: false, error: 'token' });
@@ -168,6 +172,13 @@ function doPost(e) {
         blobWrite_('satrack', JSON.stringify(body.tracker.data || {}));
         if (body.tracker.template) blobWrite_('satracktpl', String(body.tracker.template));
         return { ok: true, tracker: ((body.tracker.data || {}).actions || []).length };   // 수집 시각 기록은 건드리지 않음
+      }
+      if (body.analysis && viaToken) {
+        // 계정 분석(naver_board/analyze, GitHub Actions)이 보낸 계정별 결과와 목록. 수집 시각 기록은 건드리지 않음
+        const acc = body.analysis.accounts || {};
+        Object.keys(acc).forEach(function (cid) { if (/^\d+$/.test(cid)) blobWrite_('an_' + cid, JSON.stringify(acc[cid])); });
+        if (body.analysis.index) blobWrite_('anidx', JSON.stringify(body.analysis.index));
+        return { ok: true, analysis: Object.keys(acc).length };
       }
       if (body.intraChecks && viaToken) { blobWrite_('intra', JSON.stringify(body.intraChecks)); out.intra = true; }
       if (body.newbiz && viaToken) {
@@ -1807,7 +1818,7 @@ function todayBundle_(m) {
 
 /* ── 이용 기록: 스크립트 저장소에 하루치를 모았다가, 다음 날 첫 요청 때 '이용기록' 시트에 한 번에 씀 ── */
 const USAGE_TAB_ = {
-  bootstrap: '접속', perf: '실적', goalList: '액션플랜', leadList: '영업노트', taskList: '할일', noticeList: '공지', solutions: '솔루션', eduList: '교육자료', refList: '제안서',
+  bootstrap: '접속', perf: '실적', goalList: '액션플랜', leadList: '영업노트', taskList: '할일', noticeList: '공지', solutions: '솔루션', eduList: '교육자료', refList: '제안서', anList: '계정분석',
   guideList: '가이드', calendar: '캘린더', teamStats: '팀현황', adList: '광고관리',
 };
 
@@ -2206,6 +2217,81 @@ ACTIONS.adMemoSave = function (me, p) {
   return locked_(function () {
     insert_('광고메모', { id: id, '이메일': me.email, '계정': cid, '계정명': text_(p.name, 100), '날짜': date, '분류': kind, '내용': body, '작성시각': now_() });
     return id;
+  });
+};
+
+/* ── 계정 분석(구매완료 기준으로 어디를 조치할지) ──
+ * naver_board/analyze 가 GitHub Actions 에서 매일 받아 판정까지 붙여 보낸 결과를 보여 주기만 한다(광고는 바꾸지 않음).
+ * 팀원은 본인 담당 계정만, 팀장은 전부. 목표 수익률은 광고 관리의 '기준효율'과 같은 자리(광고메모 시트)를 쓴다. */
+function anScope_(me) {
+  let data = null;
+  try { data = JSON.parse(blobRead_('sa') || 'null'); } catch (e) { data = null; }
+  const names = [me.manager, me.name].filter(String);
+  const all = (data && data.accounts) || [];
+  const mine = isLead_(me) ? all : all.filter(function (a) { return (a.owners || []).some(function (o) { return names.indexOf(o) >= 0; }); });
+  return { names: names, accounts: mine };
+}
+/** 계정별 목표 수익률(%). 여러 사람이 적었으면 가장 최근 것 */
+function anTargets_() {
+  const out = {}, at = {};
+  adMemoRows_().forEach(function (r) {
+    if (r['분류'] !== '기준효율') return;
+    const cid = String(r['계정']), t = String(r['작성시각'] || '');
+    if (!at[cid] || t >= at[cid]) { at[cid] = t; out[cid] = num_(r['내용']); }
+  });
+  return out;
+}
+/** 수집기가 묻는 것: 분석할 계정(번호만)·목표 수익률·판정 숫자 */
+function saAnalyze_(token) {
+  const s = settings_();
+  if (!s['수집토큰'] || token !== s['수집토큰']) return { ok: false, error: 'token' };
+  let data = null;
+  try { data = JSON.parse(blobRead_('sa') || 'null'); } catch (e) { data = null; }
+  const who = String(s['계정분석_대상'] || '팀장').trim();
+  let owners = null;   // null = 전체
+  if (who !== '전체') {
+    owners = who === '팀장' ? [].concat.apply([], members_().filter(function (m) { return m.role === 'lead'; }).map(function (m) { return [m.manager, m.name]; })) : list_(who);
+  }
+  const targets = anTargets_();
+  const accounts = ((data && data.accounts) || []).filter(function (a) {
+    return (num_(a.avg7) > 0 || num_(a.yesterday) > 0) && (!owners || (a.owners || []).some(function (o) { return owners.indexOf(o) >= 0; }));
+  }).map(function (a) { return { cid: String(a.customerId), target: targets[String(a.customerId)] || 0 }; });
+  return { ok: true, accounts: accounts, rule: String(s['계정분석_기준'] || '70,130,1.5,2').split(',').map(num_) };
+}
+ACTIONS.anList = function (me) {
+  let idx = null;
+  try { idx = JSON.parse(blobRead_('anidx') || 'null'); } catch (e) { idx = null; }
+  const sc = anScope_(me);
+  const list = [];
+  sc.accounts.forEach(function (a) {
+    const x = idx && idx.accounts && idx.accounts[String(a.customerId)];
+    if (!x) return;
+    list.push({ cid: String(a.customerId), name: a.name, owner: (a.owners || []).join('·'), days: x.days, tot: x.tot, base: x.base, isTarget: x.isTarget, flags: x.flags });
+  });
+  return { empty: !idx, base: idx ? idx.base : '', at: idx ? idx.at : '', span: idx ? idx.span : 30, scope: String(settings_()['계정분석_대상'] || '팀장'), list: list };
+};
+ACTIONS.anView = function (me, p) {
+  const cid = text_(p.cid, 40), sc = anScope_(me);
+  const a = sc.accounts.find(function (x) { return String(x.customerId) === cid; });
+  if (!a || !/^\d+$/.test(cid)) throw new Error('내 담당 계정이 아니거나 계정을 찾을 수 없습니다.');
+  const raw = blobRead_('an_' + cid);
+  if (!raw) throw new Error('이 계정의 분석 결과가 아직 없습니다. 매일 아침 수집 뒤에 나옵니다.');
+  return { name: a.name, adAccountNo: a.adAccountNo || '', via: adVia_(a, sc.names), target: anTargets_()[cid] || 0, data: JSON.parse(raw) };
+};
+/** 목표 수익률 저장(본인 담당 계정, 팀장은 전부). 광고 관리의 기준효율과 같은 값. 판정에는 다음 아침 수집부터 반영 */
+ACTIONS.anTargetSave = function (me, p) {
+  const cid = text_(p.cid, 40), sc = anScope_(me);
+  const a = sc.accounts.find(function (x) { return String(x.customerId) === cid; });
+  if (!a) throw new Error('내 담당 계정이 아니거나 계정을 찾을 수 없습니다.');
+  const v = Math.round(num_(p.target));
+  if (v !== 0 && !(v >= 50 && v <= 5000)) throw new Error('목표 수익률은 50~5000 사이 숫자(%)로 적어주세요. 비우면 계정 평균을 기준으로 씁니다.');
+  return locked_(function () {
+    const olds = adMemoRows_().filter(function (r) { return String(r['계정']) === cid && r['분류'] === '기준효율'; });
+    const old = olds.find(function (r) { return low_(r['이메일']) === me.email; });
+    if (!v) { if (olds.length) remove_('광고메모', function (r) { return String(r['계정']) === cid && r['분류'] === '기준효율'; }); return 0; }
+    if (old) update_('광고메모', 'id', old.id, { '내용': String(v), '작성시각': now_() });
+    else insert_('광고메모', { id: uid_(), '이메일': me.email, '계정': cid, '계정명': text_(a.name, 100), '날짜': today_(), '분류': '기준효율', '내용': String(v), '작성시각': now_() });
+    return v;
   });
 };
 

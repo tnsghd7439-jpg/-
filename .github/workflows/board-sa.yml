@@ -97,3 +97,51 @@ jobs:
         with:
           path: tracker-state.enc
           key: tracker-state-${{ github.run_id }}
+
+  # 계정 분석: 담당 계정의 구매완료 실적을 캠페인·광고그룹·소재·매체·성별·연령·시간·요일로 나눠 판정까지 붙여 원보드로 보냄(조회만).
+  # 날짜별 합계는 암호화해서 캐시에 둔다(공개 저장소). 네이버 요청이 겹치지 않게 변경 효과 추적이 끝난 뒤에 돈다.
+  analyze:
+    needs: [track]
+    if: ${{ always() && !(github.event_name == 'workflow_dispatch' && inputs.notify) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 170
+    env:
+      NAVER_API_KEY: ${{ secrets.NAVER_API_KEY }}
+      NAVER_SECRET_KEY: ${{ secrets.NAVER_SECRET_KEY }}
+      NAVER_CUSTOMER_ID: ${{ secrets.NAVER_CUSTOMER_ID }}
+      BOARD_URL: ${{ secrets.BOARD_URL }}
+      BOARD_TOKEN: ${{ secrets.BOARD_TOKEN }}
+      ANALYZE_MINUTES: "110"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: 쌓아 둔 데이터 받기
+        uses: actions/cache/restore@v4
+        with:
+          path: analyze-state.enc
+          key: analyze-state-${{ github.run_id }}
+          restore-keys: analyze-state-
+      - name: 풀기
+        run: |
+          if [ -s analyze-state.enc ]; then
+            openssl enc -d -aes-256-cbc -pbkdf2 -pass env:BOARD_TOKEN -in analyze-state.enc | tar xz -C naver_board/analyze || echo "쌓아 둔 데이터를 풀지 못해 처음부터 다시 쌓습니다"
+          else
+            echo "쌓아 둔 데이터 없음(처음 실행)"
+          fi
+      - name: 계정 분석 수집·판정 후 원보드로 보내기
+        run: python naver_board/analyze/run.py
+      - name: 묶기
+        if: always()
+        run: |
+          rm -f analyze-state.enc
+          if [ -d naver_board/analyze/data ]; then
+            tar cz -C naver_board/analyze data | openssl enc -aes-256-cbc -pbkdf2 -pass env:BOARD_TOKEN -out analyze-state.enc
+          fi
+      - name: 쌓은 데이터 보관
+        if: always() && hashFiles('analyze-state.enc') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: analyze-state.enc
+          key: analyze-state-${{ github.run_id }}
