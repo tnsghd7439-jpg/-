@@ -61,6 +61,8 @@ for n in range(1, 11):          # 어제부터 10일치, 그 앞 하루는 비�
 f = run.day_file(CID, today - timedelta(days=12)); f.write_text(json.dumps(one), encoding="utf-8")
 days = run.load_days(CID, today, 30)
 ok("이어진 날짜만 읽음(10일)", len(days) == 10, str(len(days)))
+late = run.load_days(CID, today + timedelta(days=2), 30)   # 어제·그제 보고서가 아직 없을 때: 가장 최근에 받은 날부터 센다
+ok("어제 것이 아직 없으면 받은 날부터 이어서", len(late) == 10 and late[0][0] == today - timedelta(days=1) and run.load_days(CID, today + timedelta(days=5), 30) == [], str(len(late)))
 
 nm = {"camps": {"cmp-1": ["쇼핑검색_주력상품", "쇼핑검색"], "cmp-2": ["파워링크_일반키워드", "파워링크"]},
       "groups": {"grp-good": "주력 상품", "grp-low": "시즌 상품(이름이 아주 긴 광고그룹 예시입니다 2026 겨울)", "grp-zero": "일반 키워드", "grp-tiny": "테스트"},

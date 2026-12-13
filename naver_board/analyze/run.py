@@ -276,9 +276,13 @@ def media_names(api, wanted: set) -> dict:
 # ---------------------------------------------------------------- 합치기·판정
 
 def load_days(cid, today: date, days: int) -> list:
-    """어제부터 거꾸로, 이어서 받아 둔 날짜만(중간에 빠진 날이 있으면 거기서 멈춤)."""
+    """가장 최근에 받은 날부터 거꾸로, 이어서 받아 둔 날짜만(중간에 빠진 날이 있으면 거기서 멈춤).
+    어제 보고서는 네이버가 아침에야 만들어 주므로, 어제·그제가 아직 없으면 그 앞 날부터 센다(최대 3일 전까지)."""
     out = []
-    for n in range(1, days + 1):
+    start = next((n for n in range(1, 4) if day_file(cid, today - timedelta(days=n)).exists()), None)
+    if start is None:
+        return out
+    for n in range(start, days + 1):
         f = day_file(cid, today - timedelta(days=n))
         if not f.exists():
             break
@@ -474,7 +478,7 @@ def main():
         except RuntimeError:
             camps, groups, ads = {}, {}, {}
         nm = {"camps": camps, "groups": groups, "ads": ads, "media": media}
-        data = build_account(cid, days, nm, fnum(a.get("target")), rule, today - timedelta(days=1))
+        data = build_account(cid, days, nm, fnum(a.get("target")), rule, days[0][0])
         p7 = data["periods"]["7"]
         index[cid] = {"days": data["days"], "tot": p7["tot"], "base": p7["base"], "isTarget": p7["isTarget"], "flags": flags_of(p7)}
         batch[cid] = data
@@ -485,7 +489,8 @@ def main():
     if batch:
         push({"accounts": batch})
         sent += len(batch)
-    push({"index": {"base": f"{today - timedelta(days=1):%Y-%m-%d}", "at": f"{datetime.now(KST):%Y-%m-%d %H:%M}",
+    last = max((d[0][0] for d in loaded.values() if d), default=today - timedelta(days=1))
+    push({"index": {"base": f"{last:%Y-%m-%d}", "at": f"{datetime.now(KST):%Y-%m-%d %H:%M}",
                     "span": span, "rule": rule, "accounts": index}})
     full = sum(1 for d in loaded.values() if len(d) >= span)
     print(f"원보드 기록 완료: 계정 {sent}개(아직 자료 없음 {empty}개), {span}일치 다 찬 계정 {full}개")
