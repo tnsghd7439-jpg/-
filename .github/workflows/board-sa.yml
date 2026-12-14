@@ -111,7 +111,7 @@ jobs:
       NAVER_CUSTOMER_ID: ${{ secrets.NAVER_CUSTOMER_ID }}
       BOARD_URL: ${{ secrets.BOARD_URL }}
       BOARD_TOKEN: ${{ secrets.BOARD_TOKEN }}
-      ANALYZE_MINUTES: "110"
+      ANALYZE_MINUTES: "100"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

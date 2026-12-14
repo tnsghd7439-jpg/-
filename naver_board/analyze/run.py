@@ -467,31 +467,46 @@ def main():
         wanted.update(top_ids(d, "m", TOP["media"]))
     media = media_names(api, wanted) if wanted else {}
 
-    index, batch, sent, empty = {}, {}, 0, 0
-    for a in accounts:
-        cid, days = str(a["cid"]), loaded[str(a["cid"])]
-        if not days:
-            empty += 1
-            continue
-        try:
-            camps, groups, ads = names(api, cid, top_ids(days, "g", 60))
-        except RuntimeError:
-            camps, groups, ads = {}, {}, {}
-        nm = {"camps": camps, "groups": groups, "ads": ads, "media": media}
-        data = build_account(cid, days, nm, fnum(a.get("target")), rule, days[0][0])
-        p7 = data["periods"]["7"]
-        index[cid] = {"days": data["days"], "tot": p7["tot"], "base": p7["base"], "isTarget": p7["isTarget"], "flags": flags_of(p7)}
-        batch[cid] = data
-        if len(batch) >= 8:
-            push({"accounts": batch})
-            sent += len(batch)
-            batch = {}
-    if batch:
-        push({"accounts": batch})
-        sent += len(batch)
     last = max((d[0][0] for d in loaded.values() if d), default=today - timedelta(days=1))
-    push({"index": {"base": f"{last:%Y-%m-%d}", "at": f"{datetime.now(KST):%Y-%m-%d %H:%M}",
-                    "span": span, "rule": rule, "accounts": index}})
+    head = {"base": f"{last:%Y-%m-%d}", "span": span, "rule": rule}
+
+    def named(a):
+        """이름 조회는 계정마다 요청이 많아 여러 계정을 동시에 한다."""
+        cid = str(a["cid"])
+        days = loaded[cid]
+        if not days:
+            return a, None
+        try:
+            return a, names(api, cid, top_ids(days, "g", 60))
+        except Exception:  # noqa: BLE001 — 이름을 못 읽어도 번호로 보여 주면 된다
+            return a, ({}, {}, {})
+
+    index, batch, sent, empty = {}, {}, 0, 0
+
+    def flush():
+        """계정 묶음과 그때까지의 목록을 같이 보낸다(중간에 시간이 다 돼도 보낸 계정까지는 화면에 나온다)."""
+        nonlocal batch, sent
+        if not batch:
+            return
+        push({"accounts": batch})
+        push({"index": dict(head, at=f"{datetime.now(KST):%Y-%m-%d %H:%M}", accounts=index)})
+        sent += len(batch)
+        batch = {}
+    with concurrent.futures.ThreadPoolExecutor(max_workers=4) as ex:
+        for a, nm3 in ex.map(named, accounts):
+            cid = str(a["cid"])
+            if nm3 is None:
+                empty += 1
+                continue
+            days = loaded[cid]
+            nm = {"camps": nm3[0], "groups": nm3[1], "ads": nm3[2], "media": media}
+            data = build_account(cid, days, nm, fnum(a.get("target")), rule, days[0][0])
+            p7 = data["periods"]["7"]
+            index[cid] = {"days": data["days"], "tot": p7["tot"], "base": p7["base"], "isTarget": p7["isTarget"], "flags": flags_of(p7)}
+            batch[cid] = data
+            if len(batch) >= 8:
+                flush()
+    flush()
     full = sum(1 for d in loaded.values() if len(d) >= span)
     print(f"원보드 기록 완료: 계정 {sent}개(아직 자료 없음 {empty}개), {span}일치 다 찬 계정 {full}개")
 
