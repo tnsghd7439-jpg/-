@@ -93,6 +93,24 @@ ok("구매가 한 건도 없는 계정: 5만원 넘게 쓴 곳만 끄기 검토"
 size = len(json.dumps(acc, ensure_ascii=False))
 ok("계정 하나 결과 크기(작게)", size < 400000, f"{size:,}자")
 
+# 전체 흐름(네이버·원보드는 가짜): 계정 묶음마다 목록을 같이 보내는지, 자료 없는 계정은 빼는지
+import types  # noqa: E402
+sent = []
+run.pull = lambda: {"accounts": [{"cid": CID, "target": 300}, {"cid": "3999999", "target": 0}], "rule": [70, 130, 1.5, 2]}
+run.push = lambda payload: sent.append(payload)
+run.collect_days = lambda *a, **k: None
+run.names = lambda api, cid, g: (nm["camps"], nm["groups"], nm["ads"])
+run.media_names = lambda api, wanted: nm["media"]
+sys.modules["naver_api"] = types.SimpleNamespace(NaverAdsAPI=lambda: None)
+class _D(run.datetime):
+    @classmethod
+    def now(cls, tz=None):
+        return cls(2026, 12, 10, 7, 0, tzinfo=tz)
+run.datetime = _D
+run.main()
+ok("전체 흐름: 계정 → 목록 순서로 보내고 자료 없는 계정은 뺌", len(sent) == 2 and list(sent[0]["accounts"]) == [CID] and list(sent[1]["index"]["accounts"]) == [CID]
+   and sent[1]["index"]["base"] == "2026-12-09" and sent[1]["index"]["span"] == 30, str([list(x) for x in sent]))
+
 out = HERE / "out"
 out.mkdir(exist_ok=True)
 index = {"base": acc["base"], "at": acc["at"], "span": 30, "rule": [70, 130, 1.5, 2],
