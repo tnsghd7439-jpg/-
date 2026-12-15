@@ -1,0 +1,25 @@
+# 원보드 '광고세팅서포터 › 보고서 받기' — 화면에서 요청이 들어오면 원보드가 이 작업을 부른다(예약 없음).
+# 기다리는 요청을 원보드에 물어 네이버에서 보고서를 받아 표로 만들어 돌려준다. 조회만 하고 광고는 바꾸지 않는다.
+name: board-report
+on:
+  workflow_dispatch:
+concurrency:
+  group: board-report
+  cancel-in-progress: false
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      NAVER_API_KEY: ${{ secrets.NAVER_API_KEY }}
+      NAVER_SECRET_KEY: ${{ secrets.NAVER_SECRET_KEY }}
+      NAVER_CUSTOMER_ID: ${{ secrets.NAVER_CUSTOMER_ID }}
+      BOARD_URL: ${{ secrets.BOARD_URL }}
+      BOARD_TOKEN: ${{ secrets.BOARD_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: 요청받은 보고서 만들어 원보드로 보내기
+        run: python naver_board/report/run.py

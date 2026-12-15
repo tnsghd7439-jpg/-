@@ -154,6 +154,12 @@
   .tbl tr.warn td{background:var(--warn-bg)}
   .tbl tr.bad td{background:var(--bad-bg)}
   .scroll{overflow-x:auto}
+  .set-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:4px 12px}
+  .set-grid label{display:flex;align-items:center;gap:7px;min-height:34px;font-size:var(--fs-sm);cursor:pointer}
+  .set-grid input{width:17px;height:17px;flex:none}
+  .set-sub{font-size:var(--fs-sm);font-weight:700;color:var(--ink2);margin:14px 0 4px}
+  .set-job{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:11px 0;border-top:1px solid var(--line)}
+  .set-job>div:first-child{min-width:0;flex:1 1 240px;overflow-wrap:anywhere}
   .an-nm{min-width:180px;max-width:420px;overflow-wrap:anywhere}
   .an-heat{border-collapse:separate;border-spacing:2px;font-size:11px;color:var(--ink2)}
   .an-heat th{font-weight:600;padding:0 2px;text-align:center}
@@ -379,7 +385,7 @@ function cclear() {
 }
 var _redraw;
 var USES = { check: ['checkView', 'perf', 'goalList', 'noticeList'], perf: ['perf'], plan: ['goalList', 'failureList', 'today'], notice: ['noticeList', 'mediaNoticeList'],
-  calendar: ['calendar'], solution: ['solutions'], edu: ['eduList'], ref: ['refList'], guide: ['guideList'], admin: ['teamStats', 'usageStats'], ad: ['adList'], an: ['anList', 'anView'] };
+  calendar: ['calendar'], solution: ['solutions'], edu: ['eduList'], ref: ['refList'], guide: ['guideList'], admin: ['teamStats', 'usageStats'], ad: ['adList'], an: ['anList', 'anView'], set: ['rptList'] };
 function freshArrived(a) {
   if (a === 'bootstrap') return;  // start()가 따로 처리
   if (USES[CUR] && USES[CUR].indexOf(a) < 0) return;   // 지금 화면이 쓰지 않는 요청이면 다시 그리지 않음(펼친 줄·스크롤 유지)
@@ -388,7 +394,7 @@ function freshArrived(a) {
     var ae = document.activeElement;
     if (!CUR || CUR === 'more' || ($('modal') && !$('modal').hidden) || (ae && /INPUT|SELECT|TEXTAREA/.test(ae.tagName) && $('view').contains(ae))) return;
     var y = window.scrollY;
-    ({ perf: viewPerf, check: viewCheck, ad: viewAd, an: viewAn, plan: viewPlan, sales: viewSales, task: viewTask, notice: viewNotice, solution: viewSolution, edu: viewEdu, ref: viewRef, guide: viewGuide, calendar: viewCalendar, admin: viewAdmin }[CUR] || function () {})();
+    ({ perf: viewPerf, check: viewCheck, ad: viewAd, an: viewAn, set: viewSet, plan: viewPlan, sales: viewSales, task: viewTask, notice: viewNotice, solution: viewSolution, edu: viewEdu, ref: viewRef, guide: viewGuide, calendar: viewCalendar, admin: viewAdmin }[CUR] || function () {})();
     setTimeout(function () { try { window.scrollTo(0, y); } catch (e) {} }, 60);
   }, 150);
 }
@@ -425,7 +431,7 @@ function net(action, payload) {
   });
 }
 /* 이 요청이 '어느 탭을 연 것'으로 세어지는지. 다른 탭에서 뒤로 받는 것은 이용 횟수에 넣지 않음 */
-var OWNER = { perf: 'perf', checkView: 'check', goalList: 'plan', noticeList: 'notice', solutions: 'solution', eduList: 'edu', refList: 'ref', guideList: 'guide', calendar: 'calendar', teamStats: 'admin', adList: 'ad', anList: 'an' };
+var OWNER = { perf: 'perf', checkView: 'check', goalList: 'plan', noticeList: 'notice', solutions: 'solution', eduList: 'edu', refList: 'ref', guideList: 'guide', calendar: 'calendar', teamStats: 'admin', adList: 'ad', anList: 'an', rptList: 'set' };
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
 function $(id) { return document.getElementById(id); }
 function isLead() { return B && B.me.role === 'lead'; }
@@ -518,9 +524,9 @@ function prefetch() {
 }
 
 /* 메뉴: PC 왼쪽 4묶음(오늘·성과·자료·팀장 전용), 모바일 아래 5칸(점검·실적·액션플랜·공지·더보기) */
-var NAV_GROUPS = [['오늘', ['check', 'ad', 'an', 'calendar']], ['성과', ['perf', 'plan']], ['자료', ['notice', 'solution', 'edu', 'ref', 'guide']]];
+var NAV_GROUPS = [['오늘', ['check', 'ad', 'an', 'set', 'calendar']], ['성과', ['perf', 'plan']], ['자료', ['notice', 'solution', 'edu', 'ref', 'guide']]];
 var BOTTOM = ['check', 'perf', 'plan', 'notice'];   // 휴대폰 아래 탭(나머지는 더보기)
-var NAV_SHORT = { check: '점검', ad: '광고 관리', an: '계정 분석', task: '할일', sales: '영업노트', perf: '실적', plan: '액션플랜', calendar: '캘린더', notice: '공지', solution: '솔루션', edu: '교육자료', ref: '제안서', guide: '가이드', admin: '팀 현황' };
+var NAV_SHORT = { check: '점검', ad: '광고 관리', an: '계정 분석', set: '세팅서포터', task: '할일', sales: '영업노트', perf: '실적', plan: '액션플랜', calendar: '캘린더', notice: '공지', solution: '솔루션', edu: '교육자료', ref: '제안서', guide: '가이드', admin: '팀 현황' };
 function navBadges() {
   var b = B.badges || {};
   // 빨강 = 오늘 손댈 것, 연초록 = 남은 개수, 0이면 숨김
@@ -572,7 +578,7 @@ function go(id) {
   CUR = id; store('ob-tab', id); drawTabs();
   $('view').innerHTML = '<div class="loading">불러오는 중…</div>';
   if (id !== 'more' && window.scrollTo) try { window.scrollTo(0, 0); } catch (e) {}
-  ({ more: viewMore, perf: viewPerf, check: viewCheck, ad: viewAd, an: viewAnTop, plan: viewPlan, sales: viewSales, task: viewTask, notice: viewNotice, solution: viewSolution, edu: viewEdu, ref: viewRef, guide: viewGuide, calendar: viewCalendar, admin: viewAdmin }[id] || viewPlan)();
+  ({ more: viewMore, perf: viewPerf, check: viewCheck, ad: viewAd, an: viewAnTop, set: viewSet, plan: viewPlan, sales: viewSales, task: viewTask, notice: viewNotice, solution: viewSolution, edu: viewEdu, ref: viewRef, guide: viewGuide, calendar: viewCalendar, admin: viewAdmin }[id] || viewPlan)();
 }
 function refreshBadges() { return call('badges').then(function (b) { B.badges = b; drawTabs(); return b; }); }
 
@@ -1834,6 +1840,110 @@ var AN_PER = [['1', '전일'], ['7', '7일'], ['14', '14일'], ['30', '30일']];
 function anRoas(cost, rev) { return cost > 0 ? Math.round(rev / cost * 100) + '%' : '-'; }
 function anWon(n) { return Math.round(Number(n) || 0).toLocaleString() + '원'; }
 function anTag(f) { return AN_FLAG[f] ? '<span class="tag ' + AN_CLS[f] + '">' + AN_FLAG[f] + '</span>' : ''; }
+/* ── 광고세팅서포터: 보고서 받기 ──
+   계정·기간·항목을 고르면 서버가 수집기를 불러 표를 만들고, 다 되면 이 화면이 엑셀 파일로 저장한다(크롬 다운로드 폴더). 광고는 바꾸지 않는다. */
+var RPT_GROUPS = [['성과', [['camp', '캠페인'], ['group', '광고그룹'], ['kw', '키워드'], ['ad', '소재'], ['media', '매체 이름'], ['device', 'PC·모바일'], ['day', '일자'], ['dow', '요일'], ['hour', '시간대'], ['gender', '성별'], ['age', '연령대']]],
+  ['검색어', [['term', '파워링크 검색어(검색 유형 포함)'], ['sterm', '쇼핑 검색어']]],
+  ['광고 정보(지금 등록된 목록)', [['m_camp', '캠페인 목록'], ['m_group', '광고그룹 목록'], ['m_kw', '키워드 목록'], ['m_ad', '파워링크 소재 목록'], ['m_prod', '쇼핑 상품 목록'], ['m_ext', '확장소재 목록']]]];
+var RPT_PER = [[1, '어제'], [7, '지난 7일'], [14, '지난 14일'], [30, '지난 30일'], [60, '지난 60일'], [90, '지난 90일'], [0, '직접 고르기']];
+var SETS = { cid: '', per: 30, from: '', to: '', kinds: { camp: 1, group: 1, kw: 1 }, byDay: false, mine: {}, d: null, timer: 0, busy: {} };
+function rptDay(base, back) { var t = new Date(base + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() - back); return t.toISOString().slice(0, 10); }
+function rptRange() {
+  var today = (SETS.d && SETS.d.today) || B.today;
+  if (SETS.per) return [rptDay(today, SETS.per), rptDay(today, 1)];
+  return [SETS.from, SETS.to];
+}
+/* 파일 이름에 넣을 기간: 요청한 날 기준으로 어제까지 N일이면 '지난N일', 아니면 날짜 */
+function rptLabel(j) {
+  var base = String(j.at).slice(0, 10), n = Math.round((new Date(j.to + 'T00:00:00Z') - new Date(j.from + 'T00:00:00Z')) / 86400000) + 1;
+  if (j.to === rptDay(base, 1)) return n === 1 ? '어제' : '지난' + n + '일';
+  return j.from.slice(2).replace(/-/g, '') + '-' + j.to.slice(2).replace(/-/g, '');
+}
+function rptName(j) { return '네이버SA_' + String(j.name).replace(/[\\/:*?"<>|\s]+/g, ' ').trim().replace(/ /g, '') + '_' + rptLabel(j) + '.xlsx'; }
+function viewSet() {
+  net('rptList').then(function (d) {
+    if (CUR !== 'set') return;
+    SETS.d = d;
+    if (!SETS.cid && d.accounts.length === 1) SETS.cid = d.accounts[0].cid;
+    var r = rptRange();
+    var h = '<div class="head"><div><h2>광고세팅서포터</h2><p>광고센터에 들어가지 않고 내 담당 네이버 검색광고 보고서를 엑셀로 받습니다. 원보드는 광고를 바꾸지 않아요.</p></div></div>';
+    if (!d.accounts.length) { $('view').innerHTML = h + '<div class="empty"><b>내 담당 네이버 검색광고 계정이 없어요</b>오늘 점검에 내 계정이 보이는데 여기 없다면 팀장에게 알려 주세요.</div>'; return; }
+    h += '<div class="card"><h3>보고서 받기</h3>'
+      + '<div class="set-sub">① 계정</div><select id="rp_acc" onchange="SETS.cid=this.value" style="max-width:100%"><option value="">계정을 고르세요</option>' + d.accounts.map(function (a) {
+        return '<option value="' + esc(a.cid) + '"' + (a.cid === SETS.cid ? ' selected' : '') + '>' + esc(a.name) + (isLead() && a.owner ? ' · ' + esc(a.owner) : '') + '</option>'; }).join('') + '</select>'
+      + '<div class="set-sub">② 기간</div><div class="chips">' + RPT_PER.map(function (x) { return '<button class="chip' + (SETS.per === x[0] ? ' on' : '') + '" onclick="rptPer(' + x[0] + ')">' + x[1] + '</button>'; }).join('') + '</div>'
+      + (SETS.per ? '<p class="small muted" style="margin-top:6px">' + esc(r[0]) + ' ~ ' + esc(r[1]) + '</p>'
+        : '<div class="row" style="margin-top:8px;gap:8px"><input type="date" id="rp_from" value="' + esc(SETS.from) + '" max="' + esc(rptDay(d.today, 1)) + '" onchange="SETS.from=this.value"> ~ <input type="date" id="rp_to" value="' + esc(SETS.to) + '" max="' + esc(rptDay(d.today, 1)) + '" onchange="SETS.to=this.value"><span class="small muted">어제까지, 한 번에 ' + d.maxDays + '일까지</span></div>')
+      + '<div class="set-sub">③ 받을 항목 <span class="small muted" style="font-weight:400">· 고른 항목마다 엑셀 시트가 하나씩 생깁니다</span></div>'
+      + RPT_GROUPS.map(function (g) {
+        return '<div class="small muted" style="margin-top:8px">' + g[0] + '</div><div class="set-grid">' + g[1].map(function (k) {
+          return '<label><input type="checkbox"' + (SETS.kinds[k[0]] ? ' checked' : '') + ' onchange="SETS.kinds[\'' + k[0] + '\']=this.checked?1:0"> ' + k[1] + '</label>'; }).join('') + '</div>'; }).join('')
+      + '<div class="set-grid" style="margin-top:10px"><label style="grid-column:1/-1"><input type="checkbox"' + (SETS.byDay ? ' checked' : '') + ' onchange="SETS.byDay=this.checked"> 날짜별로 나눠서 받기 <span class="muted">(끄면 기간 합계)</span></label></div>'
+      + '<div class="row" style="margin-top:14px;gap:10px"><button class="btn pri" id="rp_go" onclick="rptAsk()">보고서 만들기</button><span class="small muted">보통 1~5분 걸리고, 다 되면 자동으로 저장됩니다(크롬 다운로드 폴더).</span></div>'
+      + (d.ready ? '' : '<p class="small" style="color:var(--bad);margin-top:8px">설정 탭에 깃허브토큰이 없어 지금은 만들 수 없어요.</p>')
+      + '</div>';
+    h += '<div class="card"><h3>만든 보고서</h3><div id="rp_jobs"></div><p class="small muted" style="margin-top:10px">3일 동안 보관합니다. 시간대·쇼핑 검색어의 구매는 최근 45일치만, 파워링크 검색어는 구매 자료가 없습니다(네이버가 주지 않음).</p></div>';
+    h += '<p class="small muted">홍보문구·추가제목 대량 등록 양식 만들기는 준비 중입니다.</p>';
+    $('view').innerHTML = h;
+    rptJobs();
+  }).catch(fail);
+}
+function rptPer(n) { SETS.per = n; if (!n && SETS.d && !SETS.to) { SETS.to = rptDay(SETS.d.today, 1); SETS.from = rptDay(SETS.d.today, 7); } viewSet(); }
+function rptJobs() {
+  var d = SETS.d, box = $('rp_jobs');
+  if (!d || !box) return;
+  var pending = false;
+  box.innerHTML = d.jobs.length ? d.jobs.map(function (j) {
+    var wait = j.status === 'wait' || j.status === 'run';
+    pending = pending || wait;
+    var st = wait ? '<span class="tag blue">만드는 중…</span>' : j.status === 'done' ? '<button class="btn sm pri" onclick="rptGet(\'' + esc(j.id) + '\')"' + (SETS.busy[j.id] ? ' disabled' : '') + '>' + (SETS.busy[j.id] ? '받는 중…' : '엑셀 받기') + '</button>' : '<span class="tag bad">실패</span>';
+    return '<div class="set-job"><div><b>' + esc(j.name) + '</b> <span class="small muted">' + esc(rptLabel(j)) + ' · ' + esc(j.from) + ' ~ ' + esc(j.to) + ' · 항목 ' + j.kinds.length + '개' + (j.byDay ? ' · 날짜별' : '') + (isLead() && j.who ? ' · ' + esc(j.who) : '') + '</span>'
+      + (j.error ? '<div class="small" style="color:var(--' + (j.status === 'fail' ? 'bad' : 'warn') + ')">' + esc(j.error) + '</div>' : '') + (j.status === 'done' ? '<div class="small muted">' + num(j.rows) + '줄 · ' + esc(j.doneAt) + '</div>' : '') + '</div>'
+      + '<div class="row" style="gap:6px;flex-wrap:nowrap">' + st + (wait ? '' : '<button class="btn sm ghost" onclick="rptDel(\'' + esc(j.id) + '\')">지우기</button>') + '</div></div>';
+  }).join('') : '<div class="small muted" style="padding:8px 0">아직 만든 보고서가 없어요.</div>';
+  d.jobs.forEach(function (j) { if (j.status === 'done' && SETS.mine[j.id] === 1) { SETS.mine[j.id] = 2; rptGet(j.id); } });   // 방금 요청한 것은 다 되면 알아서 저장
+  clearTimeout(SETS.timer);
+  if (pending) SETS.timer = setTimeout(rptPoll, 12000);
+}
+function rptPoll() {
+  if (CUR !== 'set') return;
+  net('rptList').then(function (d) { if (CUR !== 'set') return; SETS.d = d; rptJobs(); }).catch(function () { SETS.timer = setTimeout(rptPoll, 20000); });
+}
+function rptAsk() {
+  var r = rptRange(), kinds = Object.keys(SETS.kinds).filter(function (k) { return SETS.kinds[k]; });
+  if (!SETS.cid) return toast('계정을 골라 주세요');
+  if (!r[0] || !r[1]) return toast('기간을 골라 주세요');
+  if (!kinds.length) return toast('받을 항목을 하나 이상 골라 주세요');
+  var b = $('rp_go'); if (b) { b.disabled = true; b.textContent = '요청하는 중…'; }
+  call('rptSave', { cid: SETS.cid, from: r[0], to: r[1], kinds: kinds, byDay: SETS.byDay }).then(function (x) {
+    SETS.mine[x.id] = 1; toast('보고서를 만들기 시작했어요. 다 되면 자동으로 저장됩니다'); viewSet();
+  }).catch(function (e) { if (b) { b.disabled = false; b.textContent = '보고서 만들기'; } fail(e); });
+}
+function rptDel(id) {
+  call('rptDelete', { id: id }).then(function () { if (SETS.d) SETS.d.jobs = SETS.d.jobs.filter(function (j) { return j.id !== id; }); rptJobs(); }).catch(fail);
+}
+/* 조각을 차례로 받아 붙여 엑셀로 저장. 첫 시트 '안내'에 계정·기간·표별 참고 사항 */
+function rptGet(id) {
+  var j = SETS.d && SETS.d.jobs.filter(function (x) { return x.id === id; })[0];
+  if (!j || SETS.busy[id]) return;
+  if (!window.XLSX) return fail(new Error('엑셀 도구를 불러오지 못했어요. 새로고침 후 다시 시도하세요.'));
+  SETS.busy[id] = 1; rptJobs();
+  var text = '', n = 0;
+  var next = function () { return n >= j.parts ? Promise.resolve() : net('rptFile', { id: id, n: n }).then(function (t) { text += t; n++; return next(); }); };
+  next().then(function () {
+    var R = JSON.parse(text), wb = XLSX.utils.book_new(), used = {};
+    var info = [['계정', j.name], ['기간', j.from + ' ~ ' + j.to], ['만든 시각', R.at], ['나누기', j.byDay ? '날짜별' : '기간 합계'], [], ['표', '줄 수', '참고']];
+    R.sheets.forEach(function (s) { info.push([s.name, s.rows.length, (s.note || []).join(' ')]); });
+    info.push([], ['광고비·전환은 원보드 계정 분석과 같은 기준입니다. 구매완료 = 전환 유형이 구매인 것(직접+간접).']);
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(info), '안내');
+    R.sheets.forEach(function (s) {
+      var nm = String(s.name).replace(/[\\/?*\[\]:]/g, ' ').slice(0, 31); while (used[nm]) nm = nm.slice(0, 29) + ' 2'; used[nm] = 1;
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([s.head].concat(s.rows)), nm);
+    });
+    XLSX.writeFile(wb, rptName(j));
+    toast('저장했어요: ' + rptName(j));
+  }).catch(fail).then(function () { delete SETS.busy[id]; rptJobs(); });
+}
 function viewAnTop() { AN.cid = ''; viewAn(); }
 function viewAn() {
   if (AN.cid) return anOpen(AN.cid, true);
