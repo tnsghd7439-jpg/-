@@ -1942,6 +1942,7 @@ function rptJobs() {
   clearTimeout(SETS.timer);
   if (pending) SETS.timer = setTimeout(rptPoll, 12000);
 }
+function rptPoll2() { return net('rptList').then(function (d) { if (CUR !== 'set') return; SETS.d = d; rptJobs(); }); }
 function rptPoll() {
   if (CUR !== 'set') return;
   net('rptList').then(function (d) { if (CUR !== 'set') return; SETS.d = d; rptJobs(); }).catch(function () { SETS.timer = setTimeout(rptPoll, 20000); });
@@ -2004,7 +2005,9 @@ function fmLoad(j) {
 function fmAcc(cid) { FM.cid = cid; FM.st = null; FM.stId = ''; FM.sel = {}; FM.promo = {}; FM.head = []; FM.seen = ''; fmSync(); }
 function fmAsk() {
   if (!FM.cid) return toast('계정을 골라 주세요');
-  call('setGroupsSave', { cid: FM.cid }).then(function () { FM.st = null; FM.stId = ''; rptPoll(); }).catch(fail);
+  if (FM.asking) return;   // 두 번 누르기 방지
+  FM.asking = 1; FM.seen = ''; fmDraw();
+  call('setGroupsSave', { cid: FM.cid }).then(function () { FM.st = null; FM.stId = ''; return rptPoll2(); }).catch(fail).then(function () { FM.asking = 0; FM.seen = ''; fmSync(); });
 }
 function fmGroups() {
   var want = FM.kind === 'head' ? 'WEB_SITE' : 'SHOPPING', c = FM.st.camps;
@@ -2015,7 +2018,7 @@ function fmDraw() {
   var box = $('fm_box'); if (!box || !SETS.d) return;
   var j = fmJob(), d = SETS.d;
   var h = '<div class="set-sub">① 계정</div><div class="row" style="gap:8px"><select id="fm_acc" onchange="fmAcc(this.value)" style="max-width:100%;flex:1 1 220px">' + setOpts(FM.cid) + '</select>';
-  var busy = (j && (j.status === 'wait' || j.status === 'run')) || FM.loading;
+  var busy = (j && (j.status === 'wait' || j.status === 'run')) || FM.loading || FM.asking;
   h += '<button class="btn' + (FM.st ? ' ghost' : ' pri') + '" onclick="fmAsk()"' + (busy || !FM.cid ? ' disabled' : '') + '>' + (busy ? '불러오는 중… (1~2분)' : FM.st ? '다시 불러오기' : '광고그룹 불러오기') + '</button></div>';
   if (j && FM.bad === j.id && !FM.st) h += '<p class="small" style="color:var(--bad);margin-top:6px">불러온 목록을 열지 못했어요. 다시 불러와 주세요.</p>';
   if (j && j.status === 'fail' && !FM.st) h += '<p class="small" style="color:var(--bad);margin-top:6px">' + esc(j.error) + '</p>';
@@ -2023,16 +2026,18 @@ function fmDraw() {
   var gs = fmGroups(), c = FM.st.camps, picked = fmPicked();
   h += '<p class="small muted" style="margin-top:6px">' + esc(FM.at || '') + ' 기준 광고그룹입니다. 그 뒤에 그룹을 만들었으면 다시 불러오세요.</p>';
   h += '<div class="set-sub">② 종류</div><div class="chips">' + FM_KIND.map(function (k) { return '<button class="chip' + (FM.kind === k[0] ? ' on' : '') + '" onclick="FM.kind=\'' + k[0] + '\';fmDraw()">' + k[1] + '</button>'; }).join('') + '</div>';
+  var nS = 0, nP = 0; FM.st.groups.forEach(function (g) { var t = FM.st.camps[g[2]] && FM.st.camps[g[2]][1]; if (t === 'SHOPPING') nS++; else if (t === 'WEB_SITE') nP++; });
+  h += '<p class="small muted" id="fm_types" style="margin-top:6px">이 계정의 광고그룹: <span class="tag blue">쇼핑검색</span> ' + nS + '개 · <span class="tag gray">파워링크</span> ' + nP + '개 — 고른 종류에 맞는 유형만 아래에 나옵니다.</p>';
   h += '<div class="set-sub">③ 광고그룹 고르기 <span class="small muted" style="font-weight:400">· ' + (FM.kind === 'head' ? '파워링크' : '쇼핑검색') + ' 광고그룹 ' + gs.length + '개 중 ' + picked.length + '개 선택</span></div>';
   if (!gs.length) { box.innerHTML = h + '<div class="empty">이 계정에는 해당 광고그룹이 없어요.</div>'; return; }
   h += '<div class="row" style="gap:6px;margin-bottom:6px"><button class="btn sm" onclick="fmAll(1)">전체 선택</button><button class="btn sm ghost" onclick="fmAll(0)">선택 해제</button><input type="text" id="fm_q" placeholder="캠페인·광고그룹 이름 찾기" oninput="fmFind(this.value)" style="flex:1 1 160px;min-width:0"></div>';
-  h += '<div class="scroll" style="max-height:340px;overflow:auto;border:1px solid var(--line);border-radius:10px"><table class="tbl" id="fm_tbl"><tr><th style="width:34px"></th><th>캠페인</th><th>광고그룹</th><th>' + (FM.kind === 'extra' ? '소재 수' : '넣을 내용') + '</th></tr>'
+  h += '<div class="scroll" style="max-height:340px;overflow:auto;border:1px solid var(--line);border-radius:10px"><table class="tbl" id="fm_tbl"><tr><th style="width:34px"></th><th style="width:84px">유형</th><th>캠페인</th><th>광고그룹</th><th>' + (FM.kind === 'extra' ? '소재 수' : '넣을 내용') + '</th></tr>'
     + gs.map(function (g) {
       var v = '';
       if (FM.kind === 'promo') { var x = FM.promo[g[0]]; v = x ? '<b>' + esc(x[0]) + '</b>' + (x[1] ? ' / ' + esc(x[1]) : '') + ' <button class="linkbtn" onclick="fmClear(\'' + g[0] + '\')">빼기</button>' : '<span class="muted small">-</span>'; }
       else if (FM.kind === 'head') { v = FM.head.map(function (r, i) { return r[0] === g[0] ? '<div class="small"><b>' + esc(r[2]) + '</b> <span class="muted">' + esc(r[1].replace('에만 노출 가능', '').replace('에 노출 가능', '')) + '</span> <button class="linkbtn" onclick="FM.head.splice(' + i + ',1);fmDraw()">빼기</button></div>' : ''; }).join('') || '<span class="muted small">-</span>'; }
       else v = num((FM.st.ads[g[0]] || []).length) + '개';
-      return '<tr data-q="' + esc((c[g[2]][0] + ' ' + g[1]).toLowerCase()) + '"><td><input type="checkbox" style="width:17px;height:17px"' + (FM.sel[g[0]] ? ' checked' : '') + ' onchange="fmPick(\'' + g[0] + '\',this.checked)"></td><td class="small">' + esc(c[g[2]][0]) + '</td><td>' + esc(g[1]) + (g[4] ? ' <span class="tag gray">꺼짐</span>' : '') + '</td><td>' + v + '</td></tr>';
+      return '<tr data-q="' + esc((c[g[2]][0] + ' ' + g[1]).toLowerCase()) + '"><td><input type="checkbox" style="width:17px;height:17px"' + (FM.sel[g[0]] ? ' checked' : '') + ' onchange="fmPick(\'' + g[0] + '\',this.checked)"></td><td><span class="tag ' + (c[g[2]][1] === 'SHOPPING' ? 'blue' : 'gray') + '" style="white-space:nowrap">' + (c[g[2]][1] === 'SHOPPING' ? '쇼핑검색' : '파워링크') + '</span></td><td class="small">' + esc(c[g[2]][0]) + '</td><td>' + esc(g[1]) + (g[4] ? ' <span class="tag gray">꺼짐</span>' : '') + '</td><td>' + v + '</td></tr>';
     }).join('') + '</table></div>';
   if (FM.kind === 'promo') {
     var n = Object.keys(FM.promo).length;
