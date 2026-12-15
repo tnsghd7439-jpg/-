@@ -147,6 +147,7 @@ const path = require('path'), fs = require('fs');
   await p.waitForTimeout(900);
   const g1 = await p.evaluate(() => ({ q: window.__Q, rows: document.querySelectorAll('#fm_tbl tr[data-q]').length, t: document.getElementById('fm_box').textContent }));
   ok('수집기에 type=struct 로 전달 · 쇼핑 광고그룹 2개 표시', g1.q === 'struct|struct' && g1.rows === 2 && /쇼핑검색 광고그룹 2개 중 0개 선택/.test(g1.t), g1.q + ' ' + g1.rows);
+  ok('광고그룹 표에 캠페인 유형 표시 · 유형별 개수 안내', await p.evaluate(() => { const r = document.querySelector('#fm_tbl tr[data-q] td:nth-child(2)'); return r && r.textContent === '쇼핑검색' && /쇼핑검색 \d+개 · 파워링크 \d+개/.test(document.getElementById('fm_types').textContent); }));
   await p.click('#fm_tbl tr[data-q] input >> nth=0'); await p.waitForTimeout(100);
   await p.fill('#fm_a', '무료배송'); await p.fill('#fm_b', '첫 구매 10% 할인'); await p.click('button:has-text("선택한 그룹에 넣기")'); await p.waitForTimeout(150);
   await p.click('#fm_tbl tr[data-q] input >> nth=1'); await p.waitForTimeout(100);
