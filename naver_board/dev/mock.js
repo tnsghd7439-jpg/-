@@ -41,7 +41,7 @@
   function F(name,days,size){ const d=new Date(Date.now()-days*864e5); return { getId:()=>name.replace(/\W/g,''), getName:()=>name, getLastUpdated:()=>d, getSize:()=>size, getUrl:()=>'https://drive.google.com/file/d/'+name, getDescription:()=>'' }; }
   function it(a){ let i=0; return { hasNext:()=>i<a.length, next:()=>a[i++] }; }
   const FILES = (window.__FILES = window.__FILES || {}); let fid = 0;
-  const mkFile = (id) => ({ getId: () => id, setContent: (t) => { FILES[id] = t; }, getBlob: () => ({ getDataAsString: () => FILES[id] }) });
+  const mkFile = (id) => ({ getId: () => id, setContent: (t) => { FILES[id] = t; }, setTrashed: () => { delete FILES[id]; }, getBlob: () => ({ getDataAsString: () => FILES[id] }) });
   window.DriveApp_files = { createFile: (n, t) => { const id = 'f' + (++fid); FILES[id] = t; return mkFile(id); },
     getFileById: (id) => { if (!(id in FILES)) throw new Error('no file'); return mkFile(id); } };
   window.DriveApp={ getFilesByName:(n)=>it(n==='원보드_매체가이드'&&store['GUIDESRC']?[{ getId:()=>'GUIDESRC', getLastUpdated:()=>new Date(0) }]:n==='영업노트_DB'?[{ getId:()=>'NOTEDB', getMimeType:()=>'application/vnd.google-apps.spreadsheet', getLastUpdated:()=>new Date() }]:[]), createFile: (...a) => window.DriveApp_files.createFile(...a), getFileById: (id) => window.DriveApp_files.getFileById(id), getFolderById:()=>({ getName:()=>'자료 폴더', getUrl:()=>'https://drive.google.com/drive/folders/X',

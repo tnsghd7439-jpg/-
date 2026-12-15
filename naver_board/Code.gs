@@ -36,6 +36,7 @@ const DEFAULT_SETTINGS = [
   ['제안서폴더ID', '', '제안서 레퍼런스 탭에 보여 줄 구글 드라이브 폴더 주소(통째로 붙여넣어도 됨). 여러 폴더는 빈칸이나 쉼표로 이어 붙입니다'],
   ['인턴_목표단계', '15000000,20000000,30000000', '인턴이 입사일부터 3개월 동안 채울 합산 매출 목표(원, 쉼표로 여러 단계. 첫 번째가 기본 목표). 원보드 매출 기준 = 공급가액. 팀원 탭의 인턴 칸에 Y, 입사일 칸에 날짜를 적은 사람에게만 보입니다'],
   ['계정분석_대상', '팀장', '계정 분석 탭에서 매일 분석할 계정의 담당자. 팀장 = 팀장 담당 계정만, 전체 = 팀 전체, 또는 담당자 이름을 쉼표로. 최근 7일 광고비가 있는 계정만 받습니다'],
+  ['세팅서포터_대상', '팀장', '광고세팅서포터 탭(보고서 받기)을 쓸 수 있는 사람. 팀장 = 팀장만 시험, 전체 = 팀원 모두, 또는 이름을 쉼표로. 계정은 항상 본인 담당만 보입니다'],
   ['계정분석_기준', '70,130,1.5,2', '계정 분석 판정 숫자: 효율 낮음(기준의 몇 % 미만), 키우기(기준의 몇 % 이상), 끄기 검토(구매 0건인데 구매 1건당 비용의 몇 배 이상), 키우기 최소 구매 건수'],
   ['보드주소', '', '배포한 원보드 웹 앱 주소(/exec 로 끝남). 알리미가 알림을 누르면 이 주소를 엽니다'],
   ['알림주소', '', '알리미 전용 배포 주소(/exec). 비워두면 보드주소를 씁니다'],
@@ -78,6 +79,7 @@ const TABS = [
   { id: 'check', name: '오늘 점검' },
   { id: 'ad', name: '광고 관리', pilot: true },
   { id: 'an', name: '계정 분석' },
+  { id: 'set', name: '광고세팅서포터' },
   { id: 'plan', name: '개인별 액션플랜' },
   { id: 'notice', name: '공지사항' },
   { id: 'solution', name: '솔루션' },
@@ -101,6 +103,7 @@ function doGet(e) {
   if (p.api === 'adAccounts') return json_(adAccounts_(p.code || ''));
   if (p.api === 'saTrack') return json_(saTrack_(p.token || ''));
   if (p.api === 'saAnalyze') return json_(saAnalyze_(p.token || ''));
+  if (p.api === 'rptJobs') return json_(rptJobs_(p.token || ''));
   if (p.api === 'saPrev') {
     const tk = settings_()['수집토큰'];
     if (!tk || p.token !== tk) return json_({ ok: false, error: 'token' });
@@ -180,6 +183,7 @@ function doPost(e) {
         if (body.analysis.index) blobWrite_('anidx', JSON.stringify(body.analysis.index));
         return { ok: true, analysis: Object.keys(acc).length };
       }
+      if (body.report && viaToken) return rptTake_(body.report);   // 보고서 받기(naver_board/report)가 만든 표 조각
       if (body.intraChecks && viaToken) { blobWrite_('intra', JSON.stringify(body.intraChecks)); out.intra = true; }
       if (body.newbiz && viaToken) {
         const kinds = list_(s['목표_신규구분'] || '신규');
@@ -653,7 +657,7 @@ const ACTIONS = {
     return {
       me: { email: me.email, name: me.name, role: me.role, manager: me.manager },
       members: mem.map(function (m) { return { email: m.email, name: m.name, role: m.role, manager: m.manager }; }),
-      tabs: TABS.filter(function (t) { return !(t.lead || t.pilot) || isLead_(me); }),
+      tabs: TABS.filter(function (t) { return (!(t.lead || t.pilot) || isLead_(me)) && (t.id !== 'set' || setOk_(me)); }),
       today: today_(), build: BUILD,
       options: {
         noticeTypes: NOTICE_TYPES, goalPeriods: GOAL_PERIODS, goalCategories: GOAL_CATEGORIES,
@@ -1818,7 +1822,7 @@ function todayBundle_(m) {
 
 /* ── 이용 기록: 스크립트 저장소에 하루치를 모았다가, 다음 날 첫 요청 때 '이용기록' 시트에 한 번에 씀 ── */
 const USAGE_TAB_ = {
-  bootstrap: '접속', perf: '실적', goalList: '액션플랜', leadList: '영업노트', taskList: '할일', noticeList: '공지', solutions: '솔루션', eduList: '교육자료', refList: '제안서', anList: '계정분석',
+  bootstrap: '접속', perf: '실적', goalList: '액션플랜', leadList: '영업노트', taskList: '할일', noticeList: '공지', solutions: '솔루션', eduList: '교육자료', refList: '제안서', anList: '계정분석', rptList: '세팅서포터',
   guideList: '가이드', calendar: '캘린더', teamStats: '팀현황', adList: '광고관리',
 };
 
@@ -2294,6 +2298,132 @@ ACTIONS.anTargetSave = function (me, p) {
     return v;
   });
 };
+
+/* ── 광고세팅서포터 › 보고서 받기 ──
+ * 화면에서 계정·기간·항목을 고르면 요청을 적어 두고 GitHub Actions(board-report)를 부른다. 수집기(naver_board/report)가
+ * 네이버에서 받아 표로 만들어 조각으로 보내면 드라이브 파일로 두었다가, 화면이 받아 엑셀로 저장한다(광고는 바꾸지 않음).
+ * 요청 목록은 드라이브 파일 'rptq', 결과 조각은 'rpt_{id}_{n}'. 3일 지난 것은 다음 요청 때 지운다. 시트는 쓰지 않는다. */
+const RPT_KINDS = ['camp', 'group', 'kw', 'ad', 'media', 'device', 'day', 'dow', 'hour', 'gender', 'age', 'term', 'sterm', 'm_camp', 'm_group', 'm_kw', 'm_ad', 'm_prod', 'm_ext'];
+const RPT_MAX_DAYS = 93, RPT_KEEP_DAYS = 3, RPT_STUCK_MIN = 40;
+function setOk_(me) {
+  if (isLead_(me)) return true;
+  const who = String(settings_()['세팅서포터_대상'] || '팀장').trim();
+  if (who === '전체') return true;
+  if (who === '팀장') return false;
+  const names = list_(who);
+  return names.indexOf(me.name) >= 0 || (!!me.manager && names.indexOf(me.manager) >= 0);
+}
+function setAllowed_(me) { if (!setOk_(me)) throw new Error('광고세팅서포터는 지금 시험 운영 중입니다. 팀장에게 열어 달라고 말해 주세요.'); }
+function rptQueue_() {
+  try { const q = JSON.parse(blobRead_('rptq') || '[]'); return Array.isArray(q) ? q : []; } catch (e) { return []; }
+}
+function blobDrop_(key) {
+  const props = PropertiesService.getScriptProperties(), id = props.getProperty('F|' + key);
+  if (!id) return;
+  try { DriveApp.getFileById(id).setTrashed(true); } catch (e) { /* 이미 없으면 그만 */ }
+  props.deleteProperty('F|' + key);
+}
+function rptDrop_(j) { for (let n = 0; n < (j.parts || 0); n++) blobDrop_('rpt_' + j.id + '_' + n); }
+function rptAgeMin_(at) { return (Date.now() - new Date(String(at).replace(' ', 'T') + '+09:00').getTime()) / 60000; }
+/** 화면에 줄 모양(만드는 중인데 너무 오래 걸리면 실패로 보여 준다) */
+function rptShow_(j) {
+  let st = j.status, err = j.error || '';
+  if ((st === 'wait' || st === 'run') && rptAgeMin_(j.at) > RPT_STUCK_MIN) { st = 'fail'; err = '만드는 데 너무 오래 걸려 멈춘 것 같아요. 다시 요청해 주세요.'; }
+  return { id: j.id, who: j.who, cid: j.cid, name: j.name, from: j.from, to: j.to, kinds: j.kinds, byDay: !!j.byDay, at: j.at, status: st, error: err, parts: j.parts || 0, rows: j.rows || 0, doneAt: j.doneAt || '' };
+}
+ACTIONS.rptList = function (me) {
+  setAllowed_(me);
+  const sc = anScope_(me), lead = isLead_(me);
+  const jobs = rptQueue_().filter(function (j) { return lead || j.email === me.email; }).map(rptShow_).reverse();
+  return { accounts: sc.accounts.map(function (a) { return { cid: String(a.customerId), name: a.name, owner: (a.owners || []).join('·') }; })
+    .sort(function (a, b) { return a.name < b.name ? -1 : a.name > b.name ? 1 : 0; }), jobs: jobs, today: today_(), maxDays: RPT_MAX_DAYS, ready: !!settings_()['깃허브토큰'] };
+};
+/** 보고서 요청: 본인 담당 계정만(팀장은 전부). 적어 두고 수집기를 부른다 */
+ACTIONS.rptSave = function (me, p) {
+  setAllowed_(me);
+  const cid = text_(p.cid, 40), sc = anScope_(me);
+  const a = sc.accounts.find(function (x) { return String(x.customerId) === cid; });
+  if (!a || !/^\d+$/.test(cid)) throw new Error('내 담당 계정이 아니거나 계정을 찾을 수 없습니다.');
+  const from = text_(p.from, 10), to = text_(p.to, 10), today = today_();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to) || from > to) throw new Error('기간을 다시 골라 주세요.');
+  if (to >= today) throw new Error('어제까지만 받을 수 있어요(오늘 자료는 네이버가 아직 만들지 않습니다).');
+  const span = Math.round((new Date(to + 'T00:00:00Z') - new Date(from + 'T00:00:00Z')) / 86400000) + 1;
+  if (span > RPT_MAX_DAYS) throw new Error('한 번에 ' + RPT_MAX_DAYS + '일까지 받을 수 있어요. 기간을 나눠서 요청해 주세요.');
+  const kinds = (Array.isArray(p.kinds) ? p.kinds : []).filter(function (k, i, arr) { return RPT_KINDS.indexOf(k) >= 0 && arr.indexOf(k) === i; });
+  if (!kinds.length) throw new Error('받을 항목을 하나 이상 골라 주세요.');
+  const s = settings_();
+  if (!s['깃허브토큰']) throw new Error('설정 탭에 깃허브토큰이 없어 보고서를 만들 수 없어요. 팀장에게 알려 주세요.');
+  const job = { id: uid_(), email: me.email, who: me.name, cid: cid, name: text_(a.name, 100), from: from, to: to, kinds: kinds, byDay: !!p.byDay, at: now_(), status: 'wait' };
+  locked_(function () {
+    const q = rptQueue_(), keep = [];
+    q.forEach(function (j) { if (rptAgeMin_(j.at) > RPT_KEEP_DAYS * 1440) rptDrop_(j); else keep.push(j); });
+    if (keep.filter(function (j) { return j.email === me.email && (j.status === 'wait' || j.status === 'run') && rptAgeMin_(j.at) <= RPT_STUCK_MIN; }).length >= 3) throw new Error('만드는 중인 보고서가 3개 있어요. 끝난 뒤에 다시 요청해 주세요.');
+    keep.push(job);
+    blobWrite_('rptq', JSON.stringify(keep));
+  });
+  const r = kick_(s, { wf: 'board-report.yml' });
+  if (!r.ok) {
+    locked_(function () { blobWrite_('rptq', JSON.stringify(rptQueue_().map(function (j) { if (j.id === job.id) { j.status = 'fail'; j.error = '수집기를 부르지 못했어요: ' + r.error; } return j; }))); });
+    throw new Error('보고서 수집기를 부르지 못했어요(' + r.error + '). 팀장에게 알려 주세요.');
+  }
+  return { id: job.id };
+};
+/** 다 만든 보고서의 조각 하나(화면이 차례로 받아 붙인다) */
+ACTIONS.rptFile = function (me, p) {
+  setAllowed_(me);
+  const id = text_(p.id, 40), n = Math.floor(num_(p.n));
+  const j = rptQueue_().find(function (x) { return x.id === id; });
+  if (!j || !(isLead_(me) || j.email === me.email)) throw new Error('보고서를 찾을 수 없습니다.');
+  if (j.status !== 'done' || !(n >= 0 && n < j.parts)) throw new Error('아직 다 만들어지지 않았어요.');
+  const t = blobRead_('rpt_' + id + '_' + n);
+  if (!t) throw new Error('보관 기간이 지나 지워졌어요. 다시 요청해 주세요.');
+  return t;
+};
+ACTIONS.rptDelete = function (me, p) {
+  setAllowed_(me);
+  const id = text_(p.id, 40);
+  return locked_(function () {
+    const q = rptQueue_(), j = q.find(function (x) { return x.id === id; });
+    if (!j || !(isLead_(me) || j.email === me.email)) throw new Error('보고서를 찾을 수 없습니다.');
+    rptDrop_(j);
+    blobWrite_('rptq', JSON.stringify(q.filter(function (x) { return x.id !== id; })));
+    return true;
+  });
+};
+/** 수집기가 묻는 것: 기다리는 요청(계정 번호·기간·항목만). 받아 가면 '만드는 중'으로 바꾼다 */
+function rptJobs_(token) {
+  const s = settings_();
+  if (!s['수집토큰'] || token !== s['수집토큰']) return { ok: false, error: 'token' };
+  return locked_(function () {
+    const q = rptQueue_(), out = [];
+    q.forEach(function (j) {
+      if (j.status !== 'wait' || rptAgeMin_(j.at) > RPT_STUCK_MIN) return;
+      j.status = 'run';
+      out.push({ id: j.id, cid: j.cid, from: j.from, to: j.to, kinds: j.kinds, byDay: !!j.byDay });
+    });
+    if (out.length) blobWrite_('rptq', JSON.stringify(q));
+    return { ok: true, jobs: out };
+  });
+}
+/** 수집기가 보낸 것: 조각({id,n,text}) · 끝({id,done,parts,rows}) · 실패({id,fail}). doPost 가 이미 잠근 안에서 불린다 */
+function rptTake_(r) {
+  const id = text_(r.id, 40);
+  if (!/^[0-9a-zA-Z_-]+$/.test(id) || !rptQueue_().some(function (j) { return j.id === id; })) return { ok: false, error: '모르는 요청입니다' };
+  if (typeof r.text === 'string') {
+    const n = Math.floor(num_(r.n));
+    if (!(n >= 0 && n < 200)) return { ok: false, error: '조각 번호' };
+    blobWrite_('rpt_' + id + '_' + n, r.text);
+    return { ok: true, part: n };
+  }
+  const q = rptQueue_();
+  q.forEach(function (j) {
+    if (j.id !== id) return;
+    if (r.done) { j.status = 'done'; j.parts = Math.min(200, Math.floor(num_(r.parts))); j.rows = Math.floor(num_(r.rows)); j.doneAt = now_(); j.error = num_(r.failed) ? '일부 날짜를 받지 못했어요(표 안에 적혀 있음)' : ''; }
+    else { j.status = 'fail'; j.error = text_(r.fail, 150) || '만들지 못했어요'; }
+  });
+  blobWrite_('rptq', JSON.stringify(q));
+  return { ok: true };
+}
 
 /* ── 변경 효과 추적(조정한 뒤 성과가 어떻게 바뀌었나) ──
  * 팀원이 만든 '네이버 SA 변경 효과 추적판'(naver_board/tracker)을 GitHub Actions 가 매일 돌려 결과를 보내 둔다.
