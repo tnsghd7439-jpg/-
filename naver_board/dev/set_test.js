@@ -80,6 +80,23 @@ const path = require('path'), fs = require('fs');
     const sheets = await p.evaluate(async (b64) => { const wb = XLSX.read(b64, { type: 'base64' }); const kw = XLSX.utils.sheet_to_json(wb.Sheets['키워드'], { header: 1 }); return { names: wb.SheetNames, kw0: kw[0], kw1: kw[1], info: XLSX.utils.sheet_to_json(wb.Sheets['안내'], { header: 1 })[0] }; }, fs.readFileSync(f).toString('base64'));
     ok('엑셀 안: 안내 + 항목별 시트, 첫 줄은 칸 제목', sheets.names[0] === '안내' && sheets.names.length === 16 && sheets.kw0[3] === '키워드' && sheets.kw1[3] === '운동화' && sheets.info[0] === '계정', sheets.names.join(','));
   }
+  // 계정 찾기: 담당자 칩·검색이 두 계정 목록을 같이 줄인다
+  {
+    const cnt = () => p.evaluate(() => document.querySelectorAll('#rp_acc option').length - 1);
+    const all = await cnt(); const chips = await p.evaluate(() => [].map.call(document.querySelectorAll('#set_find .chip'), (b) => b.textContent));
+    ok('계정 찾기: 담당자 칩이 보인다(팀장)', chips.length >= 3 && /^전체/.test(chips[0]), chips.join(' | '));
+    await p.click('#set_find .chip[data-own] >> nth=0'); await p.waitForTimeout(200);
+    const own = await p.evaluate(() => ({ n: document.querySelectorAll('#rp_acc option').length - 1, who: SETS.own, bad: setAccs().filter((a) => a.owner.split('·').indexOf(SETS.own) < 0).length, fm: document.querySelectorAll('#fm_acc option').length - 1 }));
+    ok('담당자 칩: 그 담당자 계정만(보고서·양식 둘 다)', own.n > 0 && own.n < all && own.bad === 0 && own.fm === own.n, JSON.stringify(own) + ' / 전체 ' + all);
+    await p.click('#set_find .chip >> nth=0'); await p.fill('#set_q', '3000001'); await p.waitForTimeout(200);
+    const one = await p.evaluate(() => ({ n: setAccs().length, cid: SETS.cid, sel: document.getElementById('rp_acc').value, focus: document.activeElement.id, txt: document.getElementById('set_n').textContent }));
+    ok('번호로 찾기: 하나만 남으면 바로 고르고 입력 칸은 그대로', one.n === 1 && one.sel === '3000001' && one.focus === 'set_q', JSON.stringify(one));
+    await p.fill('#set_q', '없는계정zz'); await p.waitForTimeout(150);
+    ok('없는 이름: 고른 계정은 남고 안내가 보인다', await p.evaluate(() => /찾는 계정이 없어요/.test(document.getElementById('rp_acc').options[0].textContent) && document.getElementById('rp_acc').value === '3000001'));
+    await p.fill('#set_q', ''); await p.waitForTimeout(150);
+    ok('하나만 남으면 양식 쪽 계정도 같이 고름', await p.evaluate(() => FM.cid === '3000001')); await p.evaluate(() => fmAcc(''));
+    ok('지우면 전체로 돌아온다', (await cnt()) === all, String(await cnt()));
+  }
   // 새로 요청 → 만드는 중 → 끝나면 알아서 저장
   await p.selectOption('#rp_acc', '3000001'); await p.click('button.chip:has-text("지난 7일")'); await p.waitForTimeout(300);
   await p.click('#rp_go'); await p.waitForTimeout(700);

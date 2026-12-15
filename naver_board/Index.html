@@ -1868,9 +1868,9 @@ function viewSet() {
     var r = rptRange();
     var h = '<div class="head"><div><h2>광고세팅서포터</h2><p>광고센터에 들어가지 않고 내 담당 네이버 검색광고 보고서를 엑셀로 받습니다. 원보드는 광고를 바꾸지 않아요.</p></div></div>';
     if (!d.accounts.length) { $('view').innerHTML = h + '<div class="empty"><b>내 담당 네이버 검색광고 계정이 없어요</b>오늘 점검에 내 계정이 보이는데 여기 없다면 팀장에게 알려 주세요.</div>'; return; }
+    if (d.accounts.length > 5) h += '<div class="card"><h3>계정 찾기</h3><div id="set_find">' + setFindHtml() + '</div></div>';
     h += '<div class="card"><h3>보고서 받기</h3>'
-      + '<div class="set-sub">① 계정</div><select id="rp_acc" onchange="SETS.cid=this.value" style="max-width:100%"><option value="">계정을 고르세요</option>' + d.accounts.map(function (a) {
-        return '<option value="' + esc(a.cid) + '"' + (a.cid === SETS.cid ? ' selected' : '') + '>' + esc(a.name) + (isLead() && a.owner ? ' · ' + esc(a.owner) : '') + '</option>'; }).join('') + '</select>'
+      + '<div class="set-sub">① 계정</div><select id="rp_acc" onchange="SETS.cid=this.value" style="max-width:100%">' + setOpts(SETS.cid) + '</select>'
       + '<div class="set-sub">② 기간</div><div class="chips">' + RPT_PER.map(function (x) { return '<button class="chip' + (SETS.per === x[0] ? ' on' : '') + '" onclick="rptPer(' + x[0] + ')">' + x[1] + '</button>'; }).join('') + '</div>'
       + (SETS.per ? '<p class="small muted" style="margin-top:6px">' + esc(r[0]) + ' ~ ' + esc(r[1]) + '</p>'
         : '<div class="row" style="margin-top:8px;gap:8px"><input type="date" id="rp_from" style="width:auto;flex:0 1 170px" value="' + esc(SETS.from) + '" max="' + esc(rptDay(d.today, 1)) + '" onchange="SETS.from=this.value"> ~ <input type="date" id="rp_to" style="width:auto;flex:0 1 170px" value="' + esc(SETS.to) + '" max="' + esc(rptDay(d.today, 1)) + '" onchange="SETS.to=this.value"><span class="small muted">어제까지, 한 번에 ' + d.maxDays + '일까지</span></div>')
@@ -1888,6 +1888,41 @@ function viewSet() {
     FM.seen = ''; rptJobs();
   }).catch(fail);
 }
+/* 계정 찾기: 담당자 칩 + 이름·번호 검색. 아래 두 카드의 계정 목록을 같이 줄인다(새 요청 없음) */
+function setOwners() {
+  var m = {}, out = [];
+  SETS.d.accounts.forEach(function (a) { String(a.owner || '').split('·').forEach(function (o) { if (!o) return; if (!m[o]) { m[o] = 0; out.push(o); } m[o]++; }); });
+  out.sort(function (a, b) { return m[b] - m[a] || (a < b ? -1 : 1); });
+  return out.map(function (o) { return [o, m[o]]; });
+}
+function setAccs() {
+  var q = String(SETS.q || '').toLowerCase().replace(/\s+/g, ''), own = SETS.own || '';
+  return SETS.d.accounts.filter(function (a) {
+    if (own && String(a.owner || '').split('·').indexOf(own) < 0) return false;
+    return !q || (a.name + ' ' + a.cid + ' ' + (a.owner || '')).toLowerCase().replace(/\s+/g, '').indexOf(q) >= 0;
+  });
+}
+function setOpts(cur) {
+  var list = setAccs(), all = SETS.d.accounts, many = setOwners().length > 1;
+  var keep = cur && !list.some(function (a) { return a.cid === cur; }) ? all.filter(function (a) { return a.cid === cur; }) : [];   // 고른 계정은 찾기에서 빠져도 남긴다
+  var one = function (a) { return '<option value="' + esc(a.cid) + '"' + (a.cid === cur ? ' selected' : '') + '>' + esc(a.name) + (many && a.owner ? ' · ' + esc(a.owner) : '') + '</option>'; };
+  return '<option value="">' + (list.length === all.length ? '계정을 고르세요' : list.length ? '계정을 고르세요 (' + list.length + '개)' : '찾는 계정이 없어요') + '</option>' + keep.map(one).join('') + list.map(one).join('');
+}
+function setFindHtml() {
+  var ow = setOwners(), n = setAccs().length, all = SETS.d.accounts.length;
+  return (ow.length > 1 ? '<div class="chips" style="margin-bottom:8px"><button class="chip' + (SETS.own ? '' : ' on') + '" onclick="setOwn(\'\')">전체 ' + all + '</button>' + ow.map(function (o) {
+      return '<button class="chip' + (SETS.own === o[0] ? ' on' : '') + '" data-own="' + esc(o[0]) + '" onclick="setOwn(this.getAttribute(\'data-own\'))">' + esc(o[0]) + ' ' + o[1] + '</button>'; }).join('') + '</div>' : '')
+    + '<div class="row" style="gap:8px"><input type="text" id="set_q" placeholder="계정 이름이나 번호로 찾기" value="' + esc(SETS.q || '') + '" oninput="setFind(this.value)" style="flex:1 1 220px;max-width:420px"><span class="small muted" id="set_n">' + (n === all ? '전체 ' + all + '개' : n + '개 찾음') + '</span></div>';
+}
+function setApply() {
+  var list = setAccs(), all = SETS.d.accounts.length;
+  if (list.length === 1) { if (SETS.cid !== list[0].cid) SETS.cid = list[0].cid; if (!FM.cid) FM.cid = list[0].cid; }   // 하나만 남으면 바로 고른다(양식 쪽은 고른 게 없을 때만)
+  var a = $('rp_acc'); if (a) a.innerHTML = setOpts(SETS.cid);
+  var n = $('set_n'); if (n) n.textContent = list.length === all ? '전체 ' + all + '개' : list.length + '개 찾음';
+  FM.seen = ''; fmSync();
+}
+function setFind(v) { SETS.q = v; setApply(); }
+function setOwn(o) { SETS.own = o; var b = $('set_find'); if (b) b.innerHTML = setFindHtml(); setApply(); }
 function rptPer(n) { SETS.per = n; if (!n && SETS.d && !SETS.to) { SETS.to = rptDay(SETS.d.today, 1); SETS.from = rptDay(SETS.d.today, 7); } viewSet(); }
 function rptJobs() {
   var d = SETS.d, box = $('rp_jobs');
@@ -1979,8 +2014,7 @@ function fmPicked() { return fmGroups().filter(function (g) { return FM.sel[g[0]
 function fmDraw() {
   var box = $('fm_box'); if (!box || !SETS.d) return;
   var j = fmJob(), d = SETS.d;
-  var h = '<div class="set-sub">① 계정</div><div class="row" style="gap:8px"><select id="fm_acc" onchange="fmAcc(this.value)" style="max-width:100%;flex:1 1 220px"><option value="">계정을 고르세요</option>' + d.accounts.map(function (a) {
-    return '<option value="' + esc(a.cid) + '"' + (a.cid === FM.cid ? ' selected' : '') + '>' + esc(a.name) + (isLead() && a.owner ? ' · ' + esc(a.owner) : '') + '</option>'; }).join('') + '</select>';
+  var h = '<div class="set-sub">① 계정</div><div class="row" style="gap:8px"><select id="fm_acc" onchange="fmAcc(this.value)" style="max-width:100%;flex:1 1 220px">' + setOpts(FM.cid) + '</select>';
   var busy = (j && (j.status === 'wait' || j.status === 'run')) || FM.loading;
   h += '<button class="btn' + (FM.st ? ' ghost' : ' pri') + '" onclick="fmAsk()"' + (busy || !FM.cid ? ' disabled' : '') + '>' + (busy ? '불러오는 중… (1~2분)' : FM.st ? '다시 불러오기' : '광고그룹 불러오기') + '</button></div>';
   if (j && FM.bad === j.id && !FM.st) h += '<p class="small" style="color:var(--bad);margin-top:6px">불러온 목록을 열지 못했어요. 다시 불러와 주세요.</p>';
