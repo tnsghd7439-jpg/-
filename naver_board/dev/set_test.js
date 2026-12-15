@@ -138,6 +138,11 @@ const path = require('path'), fs = require('fs');
   await p.click('button:has-text("① 삭제용 파일")'); await p.waitForTimeout(400); await p.click('button:has-text("② 등록용 파일")'); await p.waitForTimeout(400);
   const s1 = await p.evaluate(() => window.__SAVED.map(x => x[0] + '>' + x[1].split('\r\n').slice(6).join(';')));
   ok('그룹마다 다른 홍보문구 → 삭제용·등록용 파일', s1.length === 2 && /^네이버SA_.+_홍보문구_삭제\.csv>grp-[^;]+1;grp-[^;]+2;$/.test(s1[0]) && /_홍보문구_등록\.csv>grp-[^,]+,무료배송,첫 구매 10% 할인;grp-[^,]+,당일출고,;$/.test(s1[1]), s1.join(' // '));
+  // 보관이 지워진 목록은 한 번만 시도하고 멈춘다(되풀이 요청 금지)
+  const loop = await p.evaluate(async () => { const keep = { st: FM.st, id: FM.stId }; let n = 0; const o = net; net = function (a) { if (a === 'rptFile') { n++; return Promise.reject(new Error('보관 기간이 지나 지워졌어요')); } return o.apply(this, arguments); };
+    FM.st = null; FM.stId = ''; FM.seen = ''; fmSync(); await new Promise(r => setTimeout(r, 400)); fmSync(); await new Promise(r => setTimeout(r, 300));
+    const t = document.getElementById('fm_box').textContent; net = o; FM.bad = ''; FM.st = keep.st; FM.stId = keep.id; FM.seen = ''; fmSync(); return n + '|' + /열지 못했어요/.test(t); });
+  ok('목록을 못 열면 한 번만 시도하고 안내', loop === '1|true', loop);
   await p.click('button.chip:has-text("쇼핑 부가정보")'); await p.waitForTimeout(150);
   await p.click('button:has-text("전체 선택")'); await p.waitForTimeout(150); await p.click('#fm_box button:has-text("등록용 파일")'); await p.waitForTimeout(400);
   const s2 = await p.evaluate(() => { const x = window.__SAVED[2]; return x[0] + '>' + x[1].split('\r\n').slice(6).filter(String).length; });

@@ -1954,7 +1954,7 @@ var FM = { cid: '', kind: 'promo', st: null, stId: '', sel: {}, promo: {}, head:
 function fmJob() { return SETS.d && SETS.d.jobs.filter(function (j) { return j.type === 'struct' && j.cid === FM.cid; })[0]; }
 function fmSync() {
   var j = fmJob(), key = FM.cid + '|' + (j ? j.id + j.status : '') + '|' + FM.stId;
-  if (j && j.status === 'done' && FM.stId !== j.id && FM.loading !== j.id) return fmLoad(j);
+  if (j && j.status === 'done' && FM.stId !== j.id && FM.loading !== j.id && FM.bad !== j.id) return fmLoad(j);
   if (key !== FM.seen) { FM.seen = key; fmDraw(); }
 }
 function fmLoad(j) {
@@ -1964,7 +1964,7 @@ function fmLoad(j) {
   next().then(function () {
     if (FM.cid !== j.cid) return;
     FM.st = JSON.parse(text).struct; FM.at = j.doneAt; FM.stId = j.id; FM.sel = {}; FM.promo = {}; FM.head = [];
-  }).catch(fail).then(function () { FM.loading = ''; FM.seen = ''; fmSync(); });
+  }).catch(function (e) { FM.bad = j.id; fail(e); }).then(function () { FM.loading = ''; FM.seen = ''; fmSync(); });   // 못 받은 것은 다시 받으려 들지 않는다(되풀이 방지)
 }
 function fmAcc(cid) { FM.cid = cid; FM.st = null; FM.stId = ''; FM.sel = {}; FM.promo = {}; FM.head = []; FM.seen = ''; fmSync(); }
 function fmAsk() {
@@ -1983,6 +1983,7 @@ function fmDraw() {
     return '<option value="' + esc(a.cid) + '"' + (a.cid === FM.cid ? ' selected' : '') + '>' + esc(a.name) + (isLead() && a.owner ? ' · ' + esc(a.owner) : '') + '</option>'; }).join('') + '</select>';
   var busy = (j && (j.status === 'wait' || j.status === 'run')) || FM.loading;
   h += '<button class="btn' + (FM.st ? ' ghost' : ' pri') + '" onclick="fmAsk()"' + (busy || !FM.cid ? ' disabled' : '') + '>' + (busy ? '불러오는 중… (1~2분)' : FM.st ? '다시 불러오기' : '광고그룹 불러오기') + '</button></div>';
+  if (j && FM.bad === j.id && !FM.st) h += '<p class="small" style="color:var(--bad);margin-top:6px">불러온 목록을 열지 못했어요. 다시 불러와 주세요.</p>';
   if (j && j.status === 'fail' && !FM.st) h += '<p class="small" style="color:var(--bad);margin-top:6px">' + esc(j.error) + '</p>';
   if (!FM.st) { box.innerHTML = h + (FM.cid && !busy ? '<p class="small muted" style="margin-top:8px">광고그룹을 불러오면 종류를 고르고 문구를 넣을 수 있어요.</p>' : ''); return; }
   var gs = fmGroups(), c = FM.st.camps, picked = fmPicked();
