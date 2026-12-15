@@ -2329,7 +2329,7 @@ function rptAgeMin_(at) { return (Date.now() - new Date(String(at).replace(' ', 
 function rptShow_(j) {
   let st = j.status, err = j.error || '';
   if ((st === 'wait' || st === 'run') && rptAgeMin_(j.at) > RPT_STUCK_MIN) { st = 'fail'; err = '만드는 데 너무 오래 걸려 멈춘 것 같아요. 다시 요청해 주세요.'; }
-  return { id: j.id, who: j.who, cid: j.cid, name: j.name, from: j.from, to: j.to, kinds: j.kinds, byDay: !!j.byDay, at: j.at, status: st, error: err, parts: j.parts || 0, rows: j.rows || 0, doneAt: j.doneAt || '' };
+  return { id: j.id, type: j.type || '', who: j.who, cid: j.cid, name: j.name, from: j.from, to: j.to, kinds: j.kinds, byDay: !!j.byDay, at: j.at, status: st, error: err, parts: j.parts || 0, rows: j.rows || 0, doneAt: j.doneAt || '' };
 }
 ACTIONS.rptList = function (me) {
   setAllowed_(me);
@@ -2351,9 +2351,12 @@ ACTIONS.rptSave = function (me, p) {
   if (span > RPT_MAX_DAYS) throw new Error('한 번에 ' + RPT_MAX_DAYS + '일까지 받을 수 있어요. 기간을 나눠서 요청해 주세요.');
   const kinds = (Array.isArray(p.kinds) ? p.kinds : []).filter(function (k, i, arr) { return RPT_KINDS.indexOf(k) >= 0 && arr.indexOf(k) === i; });
   if (!kinds.length) throw new Error('받을 항목을 하나 이상 골라 주세요.');
+  return rptPush_(me, { id: uid_(), email: me.email, who: me.name, cid: cid, name: text_(a.name, 100), from: from, to: to, kinds: kinds, byDay: !!p.byDay, at: now_(), status: 'wait' });
+};
+/** 요청을 적어 두고 수집기를 부른다(보고서·광고그룹 목록 공통) */
+function rptPush_(me, job) {
   const s = settings_();
   if (!s['깃허브토큰']) throw new Error('설정 탭에 깃허브토큰이 없어 보고서를 만들 수 없어요. 팀장에게 알려 주세요.');
-  const job = { id: uid_(), email: me.email, who: me.name, cid: cid, name: text_(a.name, 100), from: from, to: to, kinds: kinds, byDay: !!p.byDay, at: now_(), status: 'wait' };
   locked_(function () {
     const q = rptQueue_(), keep = [];
     q.forEach(function (j) { if (rptAgeMin_(j.at) > RPT_KEEP_DAYS * 1440) rptDrop_(j); else keep.push(j); });
@@ -2367,7 +2370,7 @@ ACTIONS.rptSave = function (me, p) {
     throw new Error('보고서 수집기를 부르지 못했어요(' + r.error + '). 팀장에게 알려 주세요.');
   }
   return { id: job.id };
-};
+}
 /** 다 만든 보고서의 조각 하나(화면이 차례로 받아 붙인다) */
 ACTIONS.rptFile = function (me, p) {
   setAllowed_(me);
@@ -2399,7 +2402,7 @@ function rptJobs_(token) {
     q.forEach(function (j) {
       if (j.status !== 'wait' || rptAgeMin_(j.at) > RPT_STUCK_MIN) return;
       j.status = 'run';
-      out.push({ id: j.id, cid: j.cid, from: j.from, to: j.to, kinds: j.kinds, byDay: !!j.byDay });
+      out.push({ id: j.id, type: j.type || '', cid: j.cid, from: j.from, to: j.to, kinds: j.kinds, byDay: !!j.byDay });
     });
     if (out.length) blobWrite_('rptq', JSON.stringify(q));
     return { ok: true, jobs: out };
@@ -2424,6 +2427,70 @@ function rptTake_(r) {
   blobWrite_('rptq', JSON.stringify(q));
   return { ok: true };
 }
+
+/* ── 광고세팅서포터 › 대량 등록 양식 만들기 ──
+ * 원보드는 광고를 바꾸지 않는다. 광고센터 '대량 관리'에 올릴 파일만 만들어 주고, 올리는 것은 담당자가 한다.
+ * 광고그룹·소재 번호는 수집기가 불러온다(요청 type 'struct'). 양식의 머리말(1~6행)은 광고센터 양식 그대로여야 올라간다. */
+ACTIONS.setGroupsSave = function (me, p) {
+  setAllowed_(me);
+  const cid = text_(p.cid, 40), sc = anScope_(me);
+  const a = sc.accounts.find(function (x) { return String(x.customerId) === cid; });
+  if (!a || !/^\d+$/.test(cid)) throw new Error('내 담당 계정이 아니거나 계정을 찾을 수 없습니다.');
+  const d = today_();
+  return rptPush_(me, { id: uid_(), type: 'struct', email: me.email, who: me.name, cid: cid, name: text_(a.name, 100), from: d, to: d, kinds: ['struct'], at: now_(), status: 'wait' });
+};
+const SET_FORMS = {
+  // 쇼핑검색 광고그룹 홍보문구 등록(ko_add_shoppinggroup_adext_template)
+  promoAdd: { cols: 3, crlf: true, charset: 'MS949', head: ['쇼핑몰 상품 또는 제품 카탈로그 광고그룹의 확장소재를 대량으로 등록합니다.,,', ',,',
+    '"추가 홍보문구1(10자), 추가홍보문구2(30자)의 제한 글자수를 확인해 주세요.",,', '입력은 최대 만(10000)개까지 가능합니다.,,',
+    '[중요] 7행부터 입력값이 시스템에 반영됩니다. 1~6행을 삭제하지 마세요. 엑셀에서 저장시 CSV 파일형식을 꼭 확인하시기 바랍니다.,,',
+    '광고그룹ID(필수),추가 홍보문구1(필수/10자),추가 홍보문구2(선택/30자)'] },
+  // 쇼핑검색 확장소재(홍보문구) 삭제(ko_remove_shopping_adext_template)
+  promoDel: { cols: 1, crlf: true, charset: 'MS949', head: ['등록된 확장소재를 대량으로 삭제할 수 있습니다. (광고그룹/소재의 확장소재 중 홍보문구 유형만 해당)',
+    '"광고그룹ID를 입력하면 광고그룹 하위의 모든 확장소재가 삭제되고, 소재ID를 입력하면 소재 하위의 확장소재가 모두 삭제됩니다."',
+    '삭제할 광고그룹 또는 소재의 ID를 확인해서 입력해 주세요.', '입력은 최대 만(10000)개까지 가능합니다.',
+    '[중요] 7행부터 입력값이 시스템에 반영됩니다. 1~6행을 삭제하지 마세요. 엑셀에서 저장시 CSV 파일형식을 꼭 확인하시기 바랍니다.',
+    '광고그룹 또는 소재 ID (필수)'] },
+  // 쇼핑 소재 부가정보 등록(ko_add_shopping_adext_extra_template)
+  extraAdd: { cols: 1, crlf: true, charset: 'MS949', head: ['"등록된 쇼핑 소재의 부가정보를 대량으로 등록합니다.(쇼핑몰 상품, 제품 카탈로그)"',
+    '최초 등록 후 on/off 수정은 별도 요청 유형으로 처리해 주세요. 등록 시 기본 설정은 on 입니다.', '', '입력은 최대 만(10000)개까지 가능합니다.',
+    '[중요] 7행부터 입력값이 시스템에 반영됩니다. 1~6행을 삭제하지 마세요. 엑셀에서 저장시 CSV 파일형식을 꼭 확인하시기 바랍니다.', '소재ID(필수)'] },
+  // 파워링크 추가제목 등록(대량 관리 시트 방식: 첫 줄이 칸 제목, UTF-8)
+  headAdd: { cols: 6, crlf: false, charset: 'UTF-8', bom: true, head: ['처리결과,광고그룹ID,기간 시작일,기간 종료일,노출 가능 위치 지정,추가 제목'] },
+};
+const SET_POS = ['모든 위치에 노출 가능', '위치 1에만 노출 가능', '위치 2에만 노출 가능'];
+/** 양식 파일 하나를 만들어 돌려준다(base64). 줄은 화면이 보낸다: 번호 모양·글자 수·줄 수를 여기서 다시 확인 */
+ACTIONS.setFileMake = function (me, p) {
+  setAllowed_(me);
+  const kind = text_(p.kind, 20), f = SET_FORMS[kind];
+  if (!f) throw new Error('만들 수 없는 양식입니다.');
+  const rows = Array.isArray(p.rows) ? p.rows : [];
+  if (!rows.length) throw new Error('넣을 내용이 없어요. 광고그룹을 고르고 문구를 넣어 주세요.');
+  if (rows.length > 10000) throw new Error('한 파일에 1만 줄까지만 올릴 수 있어요. 광고그룹을 나눠서 만들어 주세요.');
+  const cell = function (v) { v = String(v == null ? '' : v).replace(/[\r\n\t]+/g, ' ').trim(); return /[",]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+  const idOk = function (v, kinds) { return new RegExp('^(' + kinds + ')-[0-9a-zA-Z]+-[0-9a-zA-Z]+-[0-9]+$').test(String(v)); };
+  const lines = rows.map(function (r, i) {
+    r = Array.isArray(r) ? r.map(function (x) { return String(x == null ? '' : x).trim(); }) : [];
+    const at = (i + 1) + '번째 줄: ';
+    if (kind === 'promoAdd') {
+      if (!idOk(r[0], 'grp')) throw new Error(at + '광고그룹 번호가 아닙니다.');
+      if (!r[1] || r[1].length > 10) throw new Error(at + '홍보문구1은 1~10자여야 합니다.');
+      if ((r[2] || '').length > 30) throw new Error(at + '홍보문구2는 30자까지입니다.');
+      return [r[0], r[1], r[2] || ''];
+    }
+    if (kind === 'promoDel') { if (!idOk(r[0], 'grp|nad')) throw new Error(at + '광고그룹·소재 번호가 아닙니다.'); return [r[0]]; }
+    if (kind === 'extraAdd') { if (!idOk(r[0], 'nad')) throw new Error(at + '소재 번호가 아닙니다.'); return [r[0]]; }
+    if (!idOk(r[0], 'grp')) throw new Error(at + '광고그룹 번호가 아닙니다.');
+    if (SET_POS.indexOf(r[3]) < 0) throw new Error(at + '노출 위치를 다시 골라 주세요.');
+    if (!r[4]) throw new Error(at + '추가 제목이 비어 있어요.');
+    return ['', r[0], r[1] || '', r[2] || '', r[3], r[4]];
+  }).map(function (r) { return r.map(cell).join(','); });
+  const nl = f.crlf ? '\r\n' : '\n';
+  const text = (f.bom ? '﻿' : '') + f.head.concat(lines).join(nl) + nl;
+  let blob;
+  try { blob = Utilities.newBlob('').setDataFromString(text, f.charset); } catch (e) { blob = Utilities.newBlob('').setDataFromString(text, f.charset === 'MS949' ? 'EUC-KR' : f.charset); }
+  return { b64: Utilities.base64Encode(blob.getBytes()), rows: lines.length };
+};
 
 /* ── 변경 효과 추적(조정한 뒤 성과가 어떻게 바뀌었나) ──
  * 팀원이 만든 '네이버 SA 변경 효과 추적판'(naver_board/tracker)을 GitHub Actions 가 매일 돌려 결과를 보내 둔다.

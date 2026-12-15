@@ -98,8 +98,26 @@ run.deliver("j1", r)
 text = "".join(p["text"] for p in sent[:-1])
 ok("조각으로 잘라 보내고 합치면 원래대로", json.loads(text) == json.loads(json.dumps(r)) and sent[-1]["done"] and sent[-1]["parts"] == len(sent) - 1 and len(sent) > 3, str(len(sent)))
 
+class FakeApi:
+    def get(self, uri, params=None, customer_id=None):
+        if uri == "/ncc/campaigns":
+            return [{"nccCampaignId": "cmp-a001-01-000000000000001", "name": "파워링크 기본", "campaignTp": "WEB_SITE"},
+                    {"nccCampaignId": "cmp-a001-02-000000000000002", "name": "쇼핑 전체", "campaignTp": "SHOPPING"},
+                    {"nccCampaignId": "cmp-a001-04-000000000000003", "name": "브랜드검색", "campaignTp": "BRAND_SEARCH"}]
+        if uri == "/ncc/adgroups":
+            c = params["nccCampaignId"]
+            n = c[-1]
+            return [{"nccAdgroupId": f"grp-a001-0{n}-00000000000001{i}", "name": f"그룹 {n}-{i}", "adgroupType": "SHOPPING" if n == "2" else "WEB_SITE"} for i in (1, 2)]
+        if uri == "/ncc/ads":
+            return [{"nccAdId": f"nad-a001-02-0000000000{params['nccAdgroupId'][-2:]}{i}"} for i in range(3)]
+        return []
+st = run.structure(FakeApi(), {"cid": CID})
+ok("광고그룹 목록: 파워링크·쇼핑만, 쇼핑 그룹의 소재 번호", len(st["struct"]["groups"]) == 4 and len(st["struct"]["ads"]) == 2 and all(len(v) == 3 for v in st["struct"]["ads"].values())
+   and st["rows"] == 4, str(len(st["struct"]["groups"])))
+
 out = HERE / "out"
 out.mkdir(exist_ok=True)
 (out / "report.json").write_text(json.dumps(r, ensure_ascii=False), encoding="utf-8")
+(out / "struct.json").write_text(json.dumps(st, ensure_ascii=False), encoding="utf-8")
 print("모두 통과" if not bad else f"실패 {bad}건")
 sys.exit(1 if bad else 0)

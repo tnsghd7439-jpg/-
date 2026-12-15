@@ -316,6 +316,34 @@ def build(api, job: dict, today: date) -> dict:
             "reports": len(todo), "failed": failed[0]}
 
 
+def structure(api, job: dict) -> dict:
+    """대량 등록 양식 만들기용: 캠페인·광고그룹 목록과 쇼핑 광고그룹의 소재 번호. 조회만 한다."""
+    cid = str(job["cid"])
+    camps, groups, ads, failed = {}, [], {}, 0
+    for c in api.get("/ncc/campaigns", customer_id=cid) or []:
+        tp = c.get("campaignTp") or ""
+        if tp not in ("WEB_SITE", "SHOPPING"):
+            continue
+        camps[c["nccCampaignId"]] = [c.get("name") or "", tp]
+        for g in api.get("/ncc/adgroups", {"nccCampaignId": c["nccCampaignId"]}, customer_id=cid) or []:
+            groups.append([g["nccAdgroupId"], g.get("name") or "", c["nccCampaignId"], g.get("adgroupType") or "", 1 if g.get("userLock") else 0])
+
+    def one(gid):
+        try:
+            return gid, [a["nccAdId"] for a in api.get("/ncc/ads", {"nccAdgroupId": gid}, customer_id=cid) or []]
+        except RuntimeError:
+            return gid, None
+    shop = [g[0] for g in groups if camps[g[2]][1] == "SHOPPING"]
+    with concurrent.futures.ThreadPoolExecutor(max_workers=4) as ex:
+        for gid, ids in ex.map(one, shop):
+            if ids is None:
+                failed += 1
+            else:
+                ads[gid] = ids
+    return {"v": 1, "at": f"{datetime.now(KST):%Y-%m-%d %H:%M}", "struct": {"camps": camps, "groups": groups, "ads": ads},
+            "sheets": [], "rows": len(groups), "failed": failed}
+
+
 def get_jobs() -> list:
     url, token = an.board()
     q = urllib.parse.urlencode({"api": "rptJobs", "token": token})
@@ -345,7 +373,7 @@ def deliver(jid: str, result: dict):
     parts = [text[i:i + PART] for i in range(0, len(text), PART)] or [""]
     for n, p in enumerate(parts):
         send({"id": jid, "n": n, "text": p})
-    send({"id": jid, "done": True, "parts": len(parts), "rows": sum(len(s["rows"]) for s in result["sheets"]),
+    send({"id": jid, "done": True, "parts": len(parts), "rows": result.get("rows", sum(len(s["rows"]) for s in result["sheets"])),
           "sheets": len(result["sheets"]), "failed": result.get("failed", 0)})
 
 
@@ -362,6 +390,11 @@ def main():
         for job in jobs:
             t0 = time.time()
             try:
+                if job.get("type") == "struct":
+                    result = structure(api, job)
+                    deliver(job["id"], result)
+                    print(f"광고그룹 목록 요청 1건 완료: 광고그룹 {result['rows']}개(소재 조회 실패 {result['failed']}), {time.time() - t0:.0f}초")
+                    continue
                 result = build(api, job, today)
                 deliver(job["id"], result)
                 print(f"보고서 요청 1건 완료: 표 {len(result['sheets'])}개, 하루치 보고서 {result['reports']}개(실패 {result['failed']}), {time.time() - t0:.0f}초")
