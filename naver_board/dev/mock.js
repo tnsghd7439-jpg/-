@@ -24,7 +24,7 @@
   window.CacheService={ getScriptCache:()=>({ get:k=>CACHE[k]===undefined?null:CACHE[k], put:(k,v)=>{CACHE[k]=v;}, remove:k=>{delete CACHE[k];} }) };
   function kst(d){ return new Date(d.getTime()+9*3600e3); }
   const p2=n=>('0'+n).slice(-2);
-  window.Utilities={ formatDate:(d,tz,f)=>{ const k=kst(window.__NOW?new Date(window.__NOW):d===undefined?new Date():d); const k2=kst(d); const x=k2; return f.replace('yyyy',x.getUTCFullYear()).replace('MM',p2(x.getUTCMonth()+1)).replace('dd',p2(x.getUTCDate())).replace('HH',p2(x.getUTCHours())).replace('mm',p2(x.getUTCMinutes())).replace(/^H$/,String(x.getUTCHours())); },
+  window.Utilities={ newBlob:()=>({ setDataFromString(t,cs){ window.__CHARSET=cs; this.b=new TextEncoder().encode(t); return this; }, getBytes(){ return this.b; } }), base64Encode:(b)=>{ let x=''; for (let i=0;i<b.length;i++) x+=String.fromCharCode(b[i]); return btoa(x); }, formatDate:(d,tz,f)=>{ const k=kst(window.__NOW?new Date(window.__NOW):d===undefined?new Date():d); const k2=kst(d); const x=k2; return f.replace('yyyy',x.getUTCFullYear()).replace('MM',p2(x.getUTCMonth()+1)).replace('dd',p2(x.getUTCDate())).replace('HH',p2(x.getUTCHours())).replace('mm',p2(x.getUTCMinutes())).replace(/^H$/,String(x.getUTCHours())); },
     getUuid:()=>([1e7]+-1e3+-4e3+-8e3+-1e11).replace(/[018]/g,c=>(c^Math.random()*16>>c/4).toString(16)) };
   window.Session={ getActiveUser:()=>({ getEmail:()=>window.__USER }) };
   window.LockService={ getScriptLock:()=>({ waitLock(){}, tryLock(){ return true; }, releaseLock(){} }) };
