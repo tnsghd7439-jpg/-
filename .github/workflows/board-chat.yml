@@ -1,0 +1,23 @@
+# 원보드가 쌓아 둔 알림 글(애드부스트 한도 알림)을 구글챗 방으로 보낸다. 예약 없음 — 원보드가 알릴 것이 생겼을 때만 부른다.
+# 글 내용은 원보드에서 받아 바로 보내고 실행 기록에는 건수만 남긴다.
+name: board-chat
+on:
+  workflow_dispatch:
+concurrency:
+  group: board-chat
+  cancel-in-progress: false
+jobs:
+  chat:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      BOARD_URL: ${{ secrets.BOARD_URL }}
+      BOARD_TOKEN: ${{ secrets.BOARD_TOKEN }}
+      NAVER_GCHAT_WEBHOOK: ${{ secrets.NAVER_GCHAT_WEBHOOK }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: 원보드 알림을 구글챗으로 보내기
+        run: python naver_board/chat/run.py

@@ -3,7 +3,7 @@
 //  - 영업노트 다음 연락 시각이 되면 바로 알림 (누르면 그 가망건의 통화 결과 화면이 열림)
 //  - 새 공지는 바로, 확인 안 한 공지는 1시간마다 다시 알림 (확인할 때까지 닫히지 않는 알림)
 //  - 오늘 할 일은 아침 알림 시각 이후 하루 한 번
-importScripts('mpai.js', 'sahist.js');
+importScripts('mpai.js', 'sahist.js', 'advoost.js');
 
 const POLL_MIN = 5;
 const REMIND_MS = 60 * 60 * 1000;
@@ -18,6 +18,7 @@ chrome.runtime.onMessage.addListener((msg, _s, reply) => {
   if (msg && msg.type === 'poll') { poll(true).then(reply); return true; }
   if (msg && msg.type === 'sync') { runSync(msg.backfill).then(reply); return true; }
   if (msg && msg.type === 'hist') { runHistory(true).then(reply); return true; }
+  if (msg && msg.type === 'adv') { runAdvoost().then(reply); return true; }
   return false;
 });
 
@@ -103,6 +104,16 @@ async function poll(manual) {
       await runHistory(false);
     }
   }
+  // 팀장 알리미: 애드부스트 한도 알림 대상이 있으면 1시간마다 광고센터에서 사용액을 읽어 원보드로 보냄(알림은 원보드가 구글챗으로)
+  if (d.role === 'lead' && d.adv) {
+    const { advTry } = await chrome.storage.local.get('advTry');
+    if (!advTry || Date.now() - advTry >= ADV_EVERY_MIN * 60000) {
+      await chrome.storage.local.set({ advTry: Date.now() });
+      const r = await runAdvoost();
+      if (r.ok && r.alerts) notify('adv', '애드부스트 한도 알림 ' + r.alerts + '건', r.lines.join('\n'), true);
+      if (!r.ok) notify('adv', '애드부스트 사용액을 읽지 못했어요', r.error, false);
+    }
+  }
   return d;
 }
 
@@ -139,6 +150,7 @@ chrome.notifications.onClicked.addListener(async (id) => {
     chrome.notifications.clear(id);
     return;
   }
+  if (id === 'adv' && last && last.board) { chrome.tabs.create({ url: last.board + '?tab=set' }); chrome.notifications.clear(id); return; }
   if (id === 'sync') { chrome.action.openPopup && chrome.action.openPopup().catch(() => {}); }
   else if (last && last.board) chrome.tabs.create({ url: last.board + '?tab=' + (id === 'notice' ? 'notice' : 'plan') });
   chrome.notifications.clear(id);

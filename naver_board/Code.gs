@@ -37,6 +37,8 @@ const DEFAULT_SETTINGS = [
   ['인턴_목표단계', '15000000,20000000,30000000', '인턴이 입사일부터 3개월 동안 채울 합산 매출 목표(원, 쉼표로 여러 단계. 첫 번째가 기본 목표). 원보드 매출 기준 = 공급가액. 팀원 탭의 인턴 칸에 Y, 입사일 칸에 날짜를 적은 사람에게만 보입니다'],
   ['계정분석_대상', '팀장', '계정 분석 탭에서 매일 분석할 계정의 담당자. 팀장 = 팀장 담당 계정만, 전체 = 팀 전체, 또는 담당자 이름을 쉼표로. 최근 7일 광고비가 있는 계정만 받습니다'],
   ['세팅서포터_대상', '팀장', '광고세팅서포터 탭(보고서 받기)을 쓸 수 있는 사람. 팀장 = 팀장만 시험, 전체 = 팀원 모두, 또는 이름을 쉼표로. 계정은 항상 본인 담당만 보입니다'],
+  ['애드부스트_한도', '45000,60000', '애드부스트 한도 알림(광고세팅서포터): 곧 도달 알림 금액, 한도 금액(원). 충전일부터 누적한 ADVoost 쇼핑 광고비와 비교'],
+  ['애드부스트_자동끄기', '끔', "한도를 넘은 계정의 ADVoost 쇼핑 캠페인을 팀장 알리미가 자동으로 끌지. '켬'으로 바꾸면 끕니다(알림이 며칠 정확한 것을 확인한 뒤에만)"],
   ['계정분석_기준', '70,130,1.5,2', '계정 분석 판정 숫자: 효율 낮음(기준의 몇 % 미만), 키우기(기준의 몇 % 이상), 끄기 검토(구매 0건인데 구매 1건당 비용의 몇 배 이상), 키우기 최소 구매 건수'],
   ['보드주소', '', '배포한 원보드 웹 앱 주소(/exec 로 끝남). 알리미가 알림을 누르면 이 주소를 엽니다'],
   ['알림주소', '', '알리미 전용 배포 주소(/exec). 비워두면 보드주소를 씁니다'],
@@ -104,6 +106,8 @@ function doGet(e) {
   if (p.api === 'saTrack') return json_(saTrack_(p.token || ''));
   if (p.api === 'saAnalyze') return json_(saAnalyze_(p.token || ''));
   if (p.api === 'rptJobs') return json_(rptJobs_(p.token || ''));
+  if (p.api === 'advList') return json_(advList_(p.code || ''));
+  if (p.api === 'advMsg') return json_(advMsg_(p.token || ''));
   if (p.api === 'saPrev') {
     const tk = settings_()['수집토큰'];
     if (!tk || p.token !== tk) return json_({ ok: false, error: 'token' });
@@ -164,6 +168,7 @@ function doPost(e) {
         out.saHist = Object.keys(body.saHist.accounts || {}).length;
         return out;   // 매출 수집 시각('마지막수집')은 건드리지 않음
       }
+      if (body.adv && lead) { out.adv = advTake_(lead, body.adv); return out; }   // 애드부스트 사용액 확인 결과(매출 수집 시각은 건드리지 않음)
       if (body.sa && viaToken) {
         blobWrite_('sa', JSON.stringify(body.sa.data));
         if (body.sa.template) blobWrite_('sadash', String(body.sa.template));
@@ -1656,6 +1661,7 @@ function alerts_(code) {
     out.syncHour = num_(s['수집시각'] || 11);
     out.lastSync = s['마지막수집'] || '';
     out.adHist = TABS.some(function (t) { return t.id === 'ad'; });   // 알리미가 광고센터 변경이력을 가져와도 되는지
+    out.adv = num_(PropertiesService.getScriptProperties().getProperty('ADV_ON')) > 0;   // 애드부스트 한도 알림 대상이 있는지(있으면 1시간마다 확인)
   }
   return out;
 }
@@ -2756,3 +2762,172 @@ function kick_(s, k) {
     return { ok: false, error: String(e && e.message || e).slice(0, 120) };
   }
 }
+
+/* ───────────────────────── 애드부스트 한도 알림 (광고세팅서포터 · 팀장 전용) ─────────────────────────
+   충전일부터 누적한 ADVoost 쇼핑(성과형 디스플레이의 GFA_PMAX 캠페인) 광고비가 한도에 가까워지면 구글챗으로 알린다.
+   - 사용액은 공식 API에 없어 팀장 알리미가 1시간마다 광고센터 화면과 같은 조회로 읽어 온다(advoost.js).
+   - 대상 목록(광고계정 번호·광고주명·담당자·충전일)은 드라이브 파일 advcfg, 마지막 확인 결과는 advst. 시트는 쓰지 않는다(시트 읽기 증가 없음).
+   - 구글챗 발송은 GitHub Actions board-chat 이 한다(웹훅 주소가 GitHub Secrets 에만 있어서). 보낼 글은 advmsg 에 쌓아 두면 가져간다.
+   - 자동 끄기는 설정 '애드부스트_자동끄기'가 '켬'일 때만 알리미가 한다. 기본은 끔(알림만). */
+function advJson_(key, dflt) { try { const j = JSON.parse(blobRead_(key) || 'null'); return j || dflt; } catch (e) { return dflt; } }
+function advCfg_() { const c = advJson_('advcfg', {}); return { list: c.list || [] }; }
+function advCfgWrite_(list) {
+  blobWrite_('advcfg', JSON.stringify({ list: list }));
+  PropertiesService.getScriptProperties().setProperty('ADV_ON', String(list.length));   // 알리미 확인(5분마다)이 드라이브를 읽지 않게
+}
+function advRule_(s) {
+  const a = String(s['애드부스트_한도'] || '45000,60000').split(',').map(num_).filter(function (n) { return n > 0; });
+  const limit = a.length > 1 ? a[1] : (a[0] || 60000);
+  return { warn: a.length > 1 ? Math.min(a[0], limit) : Math.round(limit * 0.75), limit: limit, autoOff: /^(켬|켜기|on|y)$/i.test(String(s['애드부스트_자동끄기'] || '').trim()) };
+}
+function advLead_(me) { if (!isLead_(me)) throw new Error('팀장만 쓸 수 있어요.'); }
+/** 적어 둔 번호 → 광고계정 번호(adAccountNo)와 관리계정 번호 후보. 오늘 점검 수집 결과에서 찾고, 없으면 적은 번호를 그대로 쓴다 */
+function advResolve_(list, lead) {
+  const raw = blobRead_('sa');
+  let accs = [];
+  try { accs = (raw ? JSON.parse(raw).accounts : []) || []; } catch (e) { accs = []; }
+  const byNo = {}, byCid = {}, cnt = {};
+  const names = [lead.manager, lead.name].filter(String);
+  accs.forEach(function (a) {
+    if (a.adAccountNo) byNo[String(a.adAccountNo)] = a;
+    if (a.customerId) byCid[String(a.customerId)] = a;
+    names.forEach(function (n) { const v = (a.memberAccess || {})[n]; if (v) cnt[v] = (cnt[v] || 0) + 1; });
+  });
+  const mine = Object.keys(cnt).sort(function (x, y) { return cnt[y] - cnt[x]; })[0] || '';   // 팀장 본인 관리계정 번호
+  return list.map(function (t) {
+    const a = byNo[t.id] || byCid[t.id] || null, vias = [];
+    const add = function (v) { v = String(v || ''); if (v && vias.indexOf(v) < 0) vias.push(v); };
+    if (a) names.forEach(function (n) { add((a.memberAccess || {})[n]); });
+    add(mine);
+    if (a) { add(a.accessManagerAccountNo); add((a.memberAccess || {})[t.owner]); }
+    return { id: t.id, no: String(a && a.adAccountNo ? a.adAccountNo : t.id), known: !!a, vias: vias,
+      link: String((a && (a.memberAccess || {})[t.owner]) || vias[0] || '') };
+  });
+}
+/** 알리미가 확인할 목록(번호·충전일만, 이름은 안 보냄). 팀장 연결 코드로만 */
+function advList_(code) {
+  const m = code && code.length >= 16 ? members_().find(function (x) { return x.code && x.code === code; }) : null;
+  if (!m || m.role !== 'lead') return { ok: false, error: '팀장 알리미 연결 코드가 맞지 않습니다.' };
+  const list = advCfg_().list.filter(function (t) { return /^\d{4}-\d{2}-\d{2}$/.test(t.from || ''); });
+  const rule = advRule_(settings_()), res = advResolve_(list, m), by = {};
+  res.forEach(function (r) { by[r.id] = r; });
+  return { ok: true, today: today_(), limit: rule.limit, autoOff: rule.autoOff,
+    targets: list.map(function (t) { return { id: t.id, no: by[t.id].no, from: t.from > today_() ? today_() : t.from, vias: by[t.id].vias }; }) };
+}
+/** 알리미가 보낸 확인 결과 → 상태 저장 + 알릴 것이 생기면 구글챗 글을 쌓고 발송 작업을 부른다. doPost 의 잠금 안에서 실행 */
+function advTake_(lead, p) {
+  const s = settings_(), rule = advRule_(s), cfg = advCfg_().list, st = advJson_('advst', {}), by = {}, lines = [];
+  const res = advResolve_(cfg, lead), link = {};
+  res.forEach(function (r) { link[r.id] = r; });
+  cfg.forEach(function (t) { by[t.id] = t; });
+  const won = function (n) { return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ',') + '원'; };
+  let seen = 0;
+  (p.results || []).slice(0, 500).forEach(function (r) {
+    const id = text_(r.id, 40), t = by[id];
+    if (!t) return;
+    const x = st[id] || { stage: 0 };
+    x.at = now_();
+    if (r.ok !== true) { x.err = text_(r.err, 60) || '읽지 못함'; st[id] = x; return; }
+    seen++;
+    const cost = Math.max(0, num_(r.cost)), enabled = Math.max(0, num_(r.enabled)), paused = (r.paused || []).length;
+    const stage = cost >= rule.limit ? 2 : cost >= rule.warn ? 1 : 0;
+    x.err = ''; x.cost = cost; x.enabled = enabled - paused < 0 ? 0 : enabled - paused; x.camps = Math.max(0, num_(r.camps)); x.okAt = x.at;
+    if (r.offErr) x.offErr = text_(r.offErr, 60); else delete x.offErr;
+    const url = 'https://ads.naver.com/manage/ad-accounts/' + link[id].no + '/all-campaigns' + (link[id].link ? '?accessManagerAccountNo=' + link[id].link : '');
+    const who = t.name + (t.owner ? ' (' + t.owner + ')' : '');
+    if (x.from && x.from !== t.from) { x.stage = 0; delete x.msgAt; delete x.offAt; }   // 충전일을 바꾸면 처음부터 다시 센다
+    const again = !x.msgAt || rptAgeMin_(x.msgAt) >= 180;
+    if (paused) { x.offAt = x.at; lines.push('⛔ ' + who + ' — ' + won(cost) + ' 사용, ADVoost 쇼핑 캠페인 ' + paused + '개를 자동으로 껐습니다\n' + url); x.msgAt = x.at; }
+    else if (stage === 2 && x.enabled > 0 && (x.stage < 2 || again)) {
+      lines.push('🔴 ' + who + ' — ' + won(cost) + ' 사용, 한도 ' + won(rule.limit) + ' 도달. 지금 꺼 주세요' + (r.offErr ? ' (자동 끄기 실패: ' + x.offErr + ')' : '') + '\n' + url); x.msgAt = x.at;
+    } else if (stage === 1 && x.stage < 1 && x.enabled > 0) { lines.push('🟡 ' + who + ' — ' + won(cost) + ' 사용, 곧 한도 ' + won(rule.limit) + '\n' + url); x.msgAt = x.at; }
+    x.stage = stage; x.from = t.from;
+    st[id] = x;
+  });
+  Object.keys(st).forEach(function (k) { if (!by[k] && k !== '_') delete st[k]; });
+  st._ = { at: now_(), seen: seen, asked: (p.results || []).length, v: text_(p.v, 12) };
+  blobWrite_('advst', JSON.stringify(st));
+  let sent = '';
+  if (lines.length) {
+    const q = advJson_('advmsg', []);
+    q.push('📣 애드부스트 한도 알림 · ' + now_().slice(5) + '\n' + lines.join('\n'));
+    blobWrite_('advmsg', JSON.stringify(q.slice(-20)));
+    const k = s['깃허브토큰'] ? kick_(s, { wf: 'board-chat.yml' }) : { ok: false, error: '깃허브토큰 없음' };
+    sent = k.ok ? 'ok' : k.error;
+  }
+  return { seen: seen, alerts: lines.length, sent: sent, lines: lines.map(function (l) { return l.split('\n')[0]; }).slice(0, 5) };
+}
+/** 구글챗 발송 작업(board-chat)이 보낼 글을 가져간다. 한 번 가져가면 비운다 */
+function advMsg_(token) {
+  const s = settings_();
+  if (!s['수집토큰'] || token !== s['수집토큰']) return { ok: false, error: 'token' };
+  return locked_(function () {
+    const q = advJson_('advmsg', []);
+    if (q.length) blobWrite_('advmsg', '[]');
+    return { ok: true, texts: q };
+  });
+}
+ACTIONS.advView = function (me) {
+  advLead_(me);
+  const s = settings_(), cfg = advCfg_().list, st = advJson_('advst', {}), res = advResolve_(cfg, me), by = {};
+  res.forEach(function (r) { by[r.id] = r; });
+  return { rule: advRule_(s), ready: !!s['깃허브토큰'], last: st._ || null, today: today_(),
+    list: cfg.map(function (t) {
+      const x = st[t.id] || {}, r = by[t.id];
+      return { id: t.id, name: t.name, owner: t.owner, from: t.from || '', no: r.no, known: r.known, via: r.link,
+        cost: x.from === t.from && x.okAt ? num_(x.cost) : null, enabled: x.enabled, camps: x.camps, okAt: x.okAt || '', err: x.err || '', offAt: x.offAt || '', offErr: x.offErr || '' };
+    }) };
+};
+/** 표를 통째로 붙여넣기: '팀' 칸이 맞는 줄만 골라 번호·광고주명·담당자만 남긴다(계좌 번호 같은 다른 칸은 저장하지 않는다) */
+ACTIONS.advImportSave = function (me, p) {
+  advLead_(me);
+  const team = text_(p.team, 20).replace(/\s+/g, ''), from = text_(p.from, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(from)) throw new Error('충전일을 골라 주세요.');
+  if (from > today_()) throw new Error('충전일은 오늘까지만 넣을 수 있어요.');
+  const rows = String(p.text || '').slice(0, 200000).split(/\r?\n/).map(function (l) { return l.split('\t').map(function (c) { return c.trim(); }); });
+  let col = { team: 1, owner: 2, name: 3, id: 4 };
+  rows.some(function (r) {
+    const i = r.indexOf('광고계정ID');
+    if (i < 0) return false;
+    col = { team: r.indexOf('팀'), owner: r.indexOf('마케터'), name: r.indexOf('광고주명'), id: i };
+    return true;
+  });
+  const got = {};
+  rows.forEach(function (r) {
+    const id = String(r[col.id] || '').replace(/[^\d]/g, '');
+    if (!/^\d{3,12}$/.test(id) || String(r[col.id]).trim() !== id) return;
+    if (team && col.team >= 0 && String(r[col.team] || '').replace(/\s+/g, '') !== team) return;
+    got[id] = { id: id, name: text_(r[col.name], 60) || id, owner: col.owner >= 0 ? text_(r[col.owner], 20) : '', from: from };
+  });
+  const ids = Object.keys(got);
+  if (!ids.length) throw new Error('넣을 줄을 찾지 못했어요. 표를 머리줄(팀·마케터·광고주명·광고계정ID)까지 같이 복사했는지, 팀 이름이 맞는지 봐 주세요.');
+  if (ids.length > 300) throw new Error('한 번에 300개까지만 넣을 수 있어요.');
+  return locked_(function () {
+    const list = advCfg_().list; let added = 0, changed = 0;
+    list.forEach(function (t) { if (got[t.id]) { t.name = got[t.id].name; t.owner = got[t.id].owner; t.from = from; delete got[t.id]; changed++; } });
+    Object.keys(got).forEach(function (id) { list.push(got[id]); added++; });
+    advCfgWrite_(list);
+    return { added: added, changed: changed, total: list.length };
+  });
+};
+ACTIONS.advRowSave = function (me, p) {
+  advLead_(me);
+  const id = text_(p.id, 12), from = text_(p.from, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || from > today_()) throw new Error('충전일을 다시 골라 주세요(오늘까지).');
+  return locked_(function () {
+    const list = advCfg_().list, t = list.find(function (x) { return x.id === id; });
+    if (!t) throw new Error('목록에 없는 계정입니다.');
+    t.from = from;
+    advCfgWrite_(list);
+    return { ok: true };
+  });
+};
+ACTIONS.advRowDelete = function (me, p) {
+  advLead_(me);
+  const ids = {}; list_(p.ids).forEach(function (x) { ids[text_(x, 12)] = 1; });
+  return locked_(function () {
+    const list = advCfg_().list.filter(function (t) { return !ids[t.id]; });
+    advCfgWrite_(list);
+    return { total: list.length };
+  });
+};
