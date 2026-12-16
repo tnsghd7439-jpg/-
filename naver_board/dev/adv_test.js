@@ -115,7 +115,7 @@ const path = require('path');
   ok('충전일을 바꾸면 예전 금액을 보여 주지 않고 알림도 처음부터 · 미래 날짜 거절 · 빼기', r.reset && /충전일/.test(r.badFrom) && r.del === 2 && r.a8 === 1, String(r.a8));
 
   // ③ 화면
-  await p.evaluate(() => { window.__USER = 'lead@mymp.co.kr'; go('set'); }); await p.waitForTimeout(900);
+  await p.evaluate(() => { window.__USER = 'lead@mymp.co.kr'; go('promo'); }); await p.waitForTimeout(900);
   const ui = await p.evaluate(() => { const t = document.getElementById('adv_tbl'); return { rows: t ? t.querySelectorAll('tr').length - 1 : 0, first: t ? t.querySelectorAll('tr')[1].textContent : '', tags: document.getElementById('adv_box').textContent, href: t ? t.querySelector('a').href : '' }; });
   ok('화면: 급한 순서(한도 도달 → 곧 도달), 금액·상태 표시', ui.rows === 2 && /가짜업체하나/.test(ui.first) && /61,000원/.test(ui.first) && /한도 도달 · 켜져 있음/.test(ui.first) && /지금 꺼야 함 1/.test(ui.tags) && /곧 도달 1/.test(ui.tags) && /자동 끄기 끔/.test(ui.tags), ui.first.slice(0, 80));
   ok('광고주 이름 → 광고센터 전체 캠페인', /ads\.naver\.com\/manage\/ad-accounts\/900001\/all-campaigns/.test(ui.href), ui.href);
@@ -124,7 +124,7 @@ const path = require('path');
   ok('빼기 → 목록에서 사라짐', await p.evaluate(() => document.querySelectorAll('#adv_tbl tr').length - 1 === 1));
   const m = await b.newPage({ viewport: { width: 390, height: 800 } });
   await m.goto('file://' + dir + '/board_lead.html'); await m.waitForTimeout(700);
-  await m.evaluate(() => { window.__USER = 'lead@mymp.co.kr'; go('set'); }); await m.waitForTimeout(900);
+  await m.evaluate(() => { window.__USER = 'lead@mymp.co.kr'; go('promo'); }); await m.waitForTimeout(900);
   const over = await m.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   ok('휴대폰 가로 넘침 없음', over <= 1, over + 'px');
   await m.screenshot({ path: dir + '/adv_mobile.png', fullPage: true });

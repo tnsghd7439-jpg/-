@@ -82,6 +82,7 @@ const TABS = [
   { id: 'ad', name: '광고 관리', pilot: true },
   { id: 'an', name: '계정 분석' },
   { id: 'set', name: '광고세팅서포터' },
+  { id: 'promo', name: '프로모션', lead: true },
   { id: 'plan', name: '개인별 액션플랜' },
   { id: 'notice', name: '공지사항' },
   { id: 'solution', name: '솔루션' },
