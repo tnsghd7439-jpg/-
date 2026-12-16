@@ -93,10 +93,14 @@ const path = require('path');
     out.month = l.targets.every((t) => t.from === today_().slice(0, 8) + '01') && v2.from === today_().slice(0, 8) + '01' && ACTIONS.advRowSave === undefined;
     { const st = JSON.parse(blobRead_('advst')); st['900001'].from = '2000-01-01'; blobWrite_('advst', JSON.stringify(st)); MEMO_ = {}; }   // 지난달에 한도를 넘었던 것으로
     out.reset = run(L, 'advView').data.list.find((t) => t.id === '900001').cost === null;
+    out.ntMember = run(A, 'advNoticeSave', {}).error || '';
+    send([{ id: '900001', ok: true, cost: 61000, camps: 2, enabled: 2 }, { id: '3000002', ok: true, cost: 0, camps: 0, enabled: 0 }]); get({ api: 'advMsg', token: tok });
+    { const k0 = kicks(), n = run(L, 'advNoticeSave', {}).data, t = get({ api: 'advMsg', token: tok }).texts; out.nt = n.owners + '|' + (kicks() - k0) + '|' + t.join(' ## ').replace(/\n/g, ' / '); }
     out.del = run(L, 'advRowDelete', { ids: '5550001' }).data.total;
     const a8 = send([{ id: '900001', ok: true, cost: 61000, camps: 2, enabled: 2 }, { id: '3000002', ok: true, cost: 50000, camps: 1, enabled: 1 }]).adv; out.a8 = a8.alerts;
     return out;
   });
+  ok('현황 보내기: 팀장만 · 담당자별 글 · 0원은 「현재 소진액은 0원입니다.」', /팀장만/.test(r.ntMember) && /^2\|1\|/.test(r.nt) && /팀원A \(2개\).*가짜업체하나 — 🔴 61,000원.*가짜업체셋 — 읽지 못함 ## .*팀장 \(1개\).*가짜업체둘 — 현재 소진액은 0원입니다\./.test(r.nt), r.nt);
   ok('팀장만(팀원 차단)', /팀장만/.test(r.member) && /팀장만/.test(r.memberSave));
   ok('빈 표 안내', /찾지 못했/.test(r.empty), r.empty);
   ok('표 붙여넣기: 6팀 줄만, 번호 없는 줄·다른 팀·예시 제외', r.imp && r.imp.added === 3 && r.imp.total === 3, JSON.stringify(r.imp));
