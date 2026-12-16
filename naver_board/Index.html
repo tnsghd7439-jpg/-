@@ -1249,7 +1249,7 @@ function goalForm(id) {
     + (id ? '' : quarterHint(g.email))
     + '<div class="grid2"><label class="f"><span>분류</span><select id="g_cat">' + opts(B.options.goalCategories, g.category) + '</select></label>'
     + '<label class="f"><span>목표 이름</span><input type="text" id="g_title" value="' + esc(g.title) + '" placeholder="예: 광고주 사례 블로그 포스팅"></label></div>'
-    + '<p class="muted small" style="margin:-4px 0 8px">⚡ 분류가 <b>신규 계약</b>이면 인트라넷 신규/이관(승인일자)에서, <b>광고매출</b>이면서 단위가 원·만원·억이면 MP AI 매출에서 실적이 자동으로 잡힙니다.</p>'
+    + '<p class="muted small" style="margin:-4px 0 8px">⚡ 분류가 <b>신규 계약</b>·<b>계정 맵핑</b>이면 인트라넷 신규/이관(승인일자)에서, <b>광고매출</b>이면서 단위가 원·만원·억이면 MP AI 매출에서 실적이 자동으로 잡힙니다.</p>'
     + '<div class="grid2"><label class="f"><span>목표 수치</span><input type="number" id="g_target" min="0" step="any" value="' + esc(g.target) + '"></label>'
     + '<label class="f"><span>단위</span><input type="text" id="g_unit" value="' + esc(g.unit) + '" placeholder="건, 개, 편, 원"></label></div>'
     + '<label class="f"><span>달성하려면 무엇을 할지</span><textarea id="g_plan" placeholder="예: 월·수·금 오전에 1편씩 작성. 주제는 이번 달 신규 광고주 세팅 사례.">' + esc(g.plan) + '</textarea></label>'

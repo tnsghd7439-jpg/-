@@ -113,7 +113,7 @@
     // 인트라넷 신규/이관(목표 자동 집계용)
     const an=members_().find(m=>m.email===A).name;
     blobWrite_('newbiz', JSON.stringify({rows:[
-      {날짜:addDays_(T,-1),구분:'신규',상태:'완료',마케터:an},{날짜:T,구분:'신규',상태:'완료',마케터:an},
+      {날짜:addDays_(T,-1),구분:'신규',상태:'완료',마케터:an},{날짜:T,구분:'신규',상태:'완료',마케터:an},{날짜:T,구분:'이관',상태:'완료',마케터:an},
       {날짜:addDays_(T,-1),구분:'신규',상태:'완료',마케터:'다른사람'}]}));
     const l1='N1'; if (window.__CACHE) delete window.__CACHE.noteDb; MEMO_ = {};
     window.__L1=l1;
