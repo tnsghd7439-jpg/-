@@ -39,6 +39,8 @@ const DEFAULT_SETTINGS = [
   ['세팅서포터_대상', '팀장', '광고세팅서포터 탭(보고서 받기)을 쓸 수 있는 사람. 팀장 = 팀장만 시험, 전체 = 팀원 모두, 또는 이름을 쉼표로. 계정은 항상 본인 담당만 보입니다'],
   ['애드부스트_한도', '45000,60000', '애드부스트 한도 알림(광고세팅서포터): 곧 도달 알림 금액, 한도 금액(원). 이번 달 1일부터 누적한 ADVoost 쇼핑 광고비와 비교'],
   ['애드부스트_자동끄기', '끔', "한도를 넘은 계정의 ADVoost 쇼핑 캠페인을 팀장 알리미가 자동으로 끌지. '켬'으로 바꾸면 끕니다(알림이 며칠 정확한 것을 확인한 뒤에만)"],
+  ['애드부스트_자동공지', '10:00,16:00', '애드부스트 소진 현황을 담당자별로 구글챗에 자동으로 보내는 시각(쉼표로 여러 개, 매일). 비우면 자동 공지 안 함'],
+  ['애드부스트_공지종료', '2026-12-31', '애드부스트 자동 공지를 이 날짜까지만 보냅니다(YYYY-MM-DD). 비우면 계속'],
   ['계정분석_기준', '70,130,1.5,2', '계정 분석 판정 숫자: 효율 낮음(기준의 몇 % 미만), 키우기(기준의 몇 % 이상), 끄기 검토(구매 0건인데 구매 1건당 비용의 몇 배 이상), 키우기 최소 구매 건수'],
   ['보드주소', '', '배포한 원보드 웹 앱 주소(/exec 로 끝남). 알리미가 알림을 누르면 이 주소를 엽니다'],
   ['알림주소', '', '알리미 전용 배포 주소(/exec). 비워두면 보드주소를 씁니다'],
@@ -2733,6 +2735,16 @@ function kickRunner() {
     props.setProperty(key, r.ok ? 'ok' : 'fail' + (Number(done.replace('fail', '') || 0) + 1));
     props.setProperty('KICK_LAST', now_() + ' ' + k.name + ' ' + k.at + (r.ok ? ' 요청함' : ' 실패: ' + r.error));
   });
+  // 애드부스트 소진 현황 자동 공지(담당자별). 그날 알리미가 읽어 온 금액이 있을 때만 보낸다
+  const an = advAuto_(s);
+  if (Number(props.getProperty('ADV_ON') || 0) > 0 && (!an.until || day <= an.until)) an.at.forEach(function (at) {
+    const key = 'K|' + day + '|애드부스트공지|' + at, done = props.getProperty(key) || '';
+    if (hm < at || hm > addMin_(at, 60) || done === 'ok' || Number(done.replace('fail', '') || 0) >= 3) return;
+    let r;
+    try { advNotice_(s, true); r = { ok: true }; } catch (e) { r = { ok: false, error: e.message }; }
+    props.setProperty(key, r.ok ? 'ok' : 'fail' + (Number(done.replace('fail', '') || 0) + 1));
+    props.setProperty('KICK_LAST', now_() + ' 애드부스트공지 ' + at + (r.ok ? ' 요청함' : ' 실패: ' + r.error));
+  });
   // 지난 기록 정리(3일 지난 것)
   const old = addDays_(day, -3);
   Object.keys(props.getProperties()).forEach(function (k) { if (k.indexOf('K|') === 0 && k.slice(2, 12) < old) props.deleteProperty(k); });
@@ -2786,6 +2798,12 @@ function advRule_(s) {
 }
 /** 세는 기간의 첫날 = 이번 달 1일(사용자 지시 2026-12-16: 충전일을 없애고 이번 달로). 달이 바뀌면 알림 단계도 처음부터 */
 function advFrom_() { return today_().slice(0, 8) + '01'; }
+/** 자동 공지 시각·종료일(설정 줄이 아직 없으면 기본값: 10:00·16:00, 2026-12-31 까지) */
+function advAuto_(s) {
+  const at = list_(s['애드부스트_자동공지'] === undefined ? '10:00,16:00' : s['애드부스트_자동공지']).map(function (x) { const m = /^(\d{1,2}):(\d{2})$/.exec(String(x).trim()); return m ? ('0' + m[1]).slice(-2) + ':' + m[2] : ''; }).filter(String);
+  const u = String(s['애드부스트_공지종료'] === undefined ? '2026-12-31' : s['애드부스트_공지종료']).trim();
+  return { at: at, until: /^\d{4}-\d{2}-\d{2}$/.test(u) ? u : '' };
+}
 function advLead_(me) { if (!isLead_(me)) throw new Error('팀장만 쓸 수 있어요.'); }
 /** 적어 둔 번호 → 광고계정 번호(adAccountNo)와 관리계정 번호 후보. 오늘 점검 수집 결과에서 찾고, 없으면 적은 번호를 그대로 쓴다 */
 function advResolve_(list, lead) {
@@ -2877,7 +2895,7 @@ ACTIONS.advView = function (me) {
   advLead_(me);
   const s = settings_(), cfg = advCfg_().list, st = advJson_('advst', {}), res = advResolve_(cfg, me), by = {}, mf = advFrom_();
   res.forEach(function (r) { by[r.id] = r; });
-  return { rule: advRule_(s), from: mf, ready: !!s['깃허브토큰'], last: st._ || null, today: today_(),
+  return { rule: advRule_(s), from: mf, auto: advAuto_(s), ready: !!s['깃허브토큰'], last: st._ || null, today: today_(),
     list: cfg.map(function (t) {
       const x = st[t.id] || {}, r = by[t.id];
       return { id: t.id, name: t.name, owner: t.owner, no: r.no, known: r.known, via: r.link,
@@ -2915,9 +2933,10 @@ ACTIONS.advImportSave = function (me, p) {
   });
 };
 /** 담당자별 현재 소진 현황을 구글챗으로(담당자마다 글 하나). 알림 단계와는 상관없이 지금 가진 금액 그대로 보낸다 */
-ACTIONS.advNoticeSave = function (me) {
-  advLead_(me);
-  const s = settings_(), rule = advRule_(s), mf = advFrom_();
+ACTIONS.advNoticeSave = function (me) { advLead_(me); return advNotice_(settings_(), false); };
+/** auto = 정해진 시각의 자동 공지: 오늘 알리미가 읽어 온 금액이 없으면(팀장 PC가 꺼져 있던 날) 보내지 않는다 */
+function advNotice_(s, auto) {
+  const rule = advRule_(s), mf = advFrom_();
   if (!s['깃허브토큰']) throw new Error('설정 탭에 깃허브토큰이 없어 구글챗으로 보낼 수 없어요.');
   const won = function (n) { return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ',') + '원'; };
   return locked_(function () {
@@ -2931,10 +2950,12 @@ ACTIONS.advNoticeSave = function (me) {
         : cost <= 0 ? '현재 소진액은 0원입니다.' : (cost >= rule.limit ? '🔴 ' : cost >= rule.warn ? '🟡 ' : '') + won(cost) + (x.enabled > 0 ? '' : ' (꺼짐)')) });
     });
     if (!cfg.length) throw new Error('목록이 비어 있어요.');
+    const last = String((st._ || {}).at || '');
+    if (auto && last.slice(0, 10) !== today_()) throw new Error('오늘 읽어 온 금액이 없음');
     if (!read) throw new Error('아직 읽어 온 금액이 없어요. 알리미에서 「애드부스트 한도 확인 · 지금 확인」을 먼저 눌러 주세요.');
     const texts = order.map(function (who) {
       const rows = by[who].sort(function (a, b) { return b.cost - a.cost; });
-      return '📣 애드부스트 소진 현황 · ' + who + ' (' + rows.length + '개) · ' + now_().slice(5) + ' 기준\n이번 달 1일부터 쓴 ADVoost 쇼핑 광고비 · 한도 ' + won(rule.limit) + '\n'
+      return '📣 애드부스트 소진 현황 · ' + who + ' (' + rows.length + '개) · ' + (last ? last.slice(5, 16) : now_().slice(5)) + ' 기준\n이번 달 1일부터 쓴 ADVoost 쇼핑 광고비 · 한도 ' + won(rule.limit) + '\n'
         + rows.map(function (r) { return r.line; }).join('\n');
     });
     blobWrite_('advmsg', JSON.stringify(advJson_('advmsg', []).concat(texts).slice(-20)));
@@ -2942,7 +2963,7 @@ ACTIONS.advNoticeSave = function (me) {
     if (!k.ok) throw new Error('구글챗 발송 작업을 부르지 못했어요: ' + k.error);
     return { owners: texts.length, read: read, total: cfg.length };
   });
-};
+}
 ACTIONS.advRowDelete = function (me, p) {
   advLead_(me);
   const ids = {}; list_(p.ids).forEach(function (x) { ids[text_(x, 12)] = 1; });
