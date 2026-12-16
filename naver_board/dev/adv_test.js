@@ -96,11 +96,18 @@ const path = require('path');
     out.ntMember = run(A, 'advNoticeSave', {}).error || '';
     send([{ id: '900001', ok: true, cost: 61000, camps: 2, enabled: 2 }, { id: '3000002', ok: true, cost: 0, camps: 0, enabled: 0 }]); get({ api: 'advMsg', token: tok });
     { const k0 = kicks(), n = run(L, 'advNoticeSave', {}).data, t = get({ api: 'advMsg', token: tok }).texts; out.nt = n.owners + '|' + (kicks() - k0) + '|' + t.join(' ## ').replace(/\n/g, ' / '); }
+    { const a0 = advAuto_({}), a1 = advAuto_({ '애드부스트_자동공지': '9:30, 14:00,abc', '애드부스트_공지종료': '' }), a2 = advAuto_({ '애드부스트_자동공지': '' });
+      let stale = ''; const stt = JSON.parse(blobRead_('advst')); const keep = stt._.at; stt._.at = '2000-01-01 10:00:00'; blobWrite_('advst', JSON.stringify(stt)); MEMO_ = {};
+      try { advNotice_(settings_(), true); } catch (e) { stale = e.message; }
+      stt._.at = keep; blobWrite_('advst', JSON.stringify(stt)); MEMO_ = {};
+      const k0 = kicks(); const n = advNotice_(settings_(), true); get({ api: 'advMsg', token: tok });
+      out.auto = a0.at.join('/') + '~' + a0.until + '|' + a1.at.join('/') + '~' + a1.until + '|' + a2.at.length + '|' + stale + '|' + n.owners + '|' + (kicks() - k0) + '|' + JSON.stringify(run(L, 'advView').data.auto.at); }
     out.del = run(L, 'advRowDelete', { ids: '5550001' }).data.total;
     const a8 = send([{ id: '900001', ok: true, cost: 61000, camps: 2, enabled: 2 }, { id: '3000002', ok: true, cost: 50000, camps: 1, enabled: 1 }]).adv; out.a8 = a8.alerts;
     return out;
   });
   ok('현황 보내기: 팀장만 · 담당자별 글 · 0원은 「현재 소진액은 0원입니다.」', /팀장만/.test(r.ntMember) && /^2\|1\|/.test(r.nt) && /팀원A \(2개\).*가짜업체하나 — 🔴 61,000원.*가짜업체셋 — 읽지 못함 ## .*팀장 \(1개\).*가짜업체둘 — 현재 소진액은 0원입니다\./.test(r.nt), r.nt);
+  ok('자동 공지: 기본 10:00·16:00 12-31까지 · 설정으로 바꿈·끔 · 오늘 읽은 금액이 없으면 안 보냄 · 있으면 담당자별 발송', /^10:00\/16:00~2026-12-31\|09:30\/14:00~\|0\|오늘 읽어 온 금액이 없음\|2\|1\|\["10:00","16:00"\]$/.test(r.auto), r.auto);
   ok('팀장만(팀원 차단)', /팀장만/.test(r.member) && /팀장만/.test(r.memberSave));
   ok('빈 표 안내', /찾지 못했/.test(r.empty), r.empty);
   ok('표 붙여넣기: 6팀 줄만, 번호 없는 줄·다른 팀·예시 제외', r.imp && r.imp.added === 3 && r.imp.total === 3, JSON.stringify(r.imp));

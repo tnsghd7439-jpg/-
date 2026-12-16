@@ -1948,6 +1948,7 @@ function advDraw() {
   var hot = rows.filter(function (x) { return x.s[2] === 0; }).length, soon = rows.filter(function (x) { return x.s[2] === 1; }).length, bad = rows.filter(function (x) { return x.s[2] === 3; }).length;
   var h = '<div class="row" style="gap:6px;margin:8px 0"><span class="tag gray">한도 ' + num(rule.limit) + '원</span><span class="tag gray">곧 도달 알림 ' + num(rule.warn) + '원</span>'
     + '<span class="tag ' + (rule.autoOff ? 'bad' : 'gray') + '">자동 끄기 ' + (rule.autoOff ? '켬' : '끔 (알림만)') + '</span>'
+    + (d.auto && d.auto.at.length && (!d.auto.until || d.today <= d.auto.until) ? '<span class="tag gray">자동 공지 매일 ' + esc(d.auto.at.join(' · ')) + (d.auto.until ? ' (' + esc(d.auto.until.slice(5)) + '까지)' : '') + '</span>' : '<span class="tag gray">자동 공지 끔</span>')
     + (hot ? '<span class="tag bad">지금 꺼야 함 ' + hot + '</span>' : '') + (soon ? '<span class="tag warn">곧 도달 ' + soon + '</span>' : '') + (bad ? '<span class="tag bad">읽지 못함 ' + bad + '</span>' : '') + '</div>';
   h += '<p class="small muted" id="adv_last">' + (d.last ? '마지막 확인 ' + esc(d.last.at) + ' · ' + d.last.seen + '/' + d.last.asked + '개 읽음' : (d.list.length ? '아직 알리미가 확인하지 않았어요. 알리미 아이콘 → <b>애드부스트 한도 확인 · 지금 확인</b>을 누르면 바로 읽어 옵니다.' : '목록을 넣으면 알리미가 1시간마다 확인합니다.'))
     + (d.ready ? '' : ' <span style="color:var(--bad)">설정 탭에 깃허브토큰이 없어 구글챗으로는 못 보내요.</span>') + '</p>';
