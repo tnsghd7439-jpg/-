@@ -34,7 +34,7 @@ const path = require('path');
   ok('관리계정 번호를 바꿔 가며 시도', g.b.ok && g.b.via === '222' && g.b.cost === 10000, JSON.stringify(g.b));
   ok('ADVoost 캠페인이 없으면 0원 · 막힌 계정은 실패로 표시', g.c.ok && g.c.cost === 0 && g.c.camps === 0 && !g.d.ok && /403/.test(g.d.err), g.c.cost + ' / ' + g.d.err);
   ok('자동 끄기 끔: 바꾸는 요청을 보내지 않음', calls.filter((c) => c.kind === 'update').length === 0 && calls.every((c) => c.xsrf === 'tok=1'));
-  ok('조회 기간 = 충전일 ~ 오늘', calls[0].body.startDate === '2026-12-01' && calls[0].body.endDate === '2026-12-16' && calls[0].body.pageSize === 200);
+  ok('조회 기간 = 받은 첫날 ~ 오늘', calls[0].body.startDate === '2026-12-01' && calls[0].body.endDate === '2026-12-16' && calls[0].body.pageSize === 200);
   calls.length = 0;
   r1 = await advInPage(T, '2026-12-16', 60000, true); g = by(r1);
   const ups = calls.filter((c) => c.kind === 'update');
@@ -60,11 +60,10 @@ const path = require('path');
     const table = ['FALSE\t팀\t마케터\t광고주명\t광고계정ID\t은행명\t가상 계좌번호\t가상계좌 더블체크', '예시>\tmp팀\t홍길동\t엠피\t1234\t국민\t123123123\tFALSE',
       '1\t9팀\t남의팀\t다른팀업체\t2434897\t국민은행\t69699074001897\tFALSE', '2\t6팀\t팀원A\t가짜업체하나\t900001\t국민은행\t00809011006557', '\tFALSE\tFALSE\t0\t60000',
       '3\t6팀\t팀장\t가짜업체둘\t3000002\t농협\t79018883352530\tTRUE', '4\t 6팀 \t팀원A\t가짜업체셋\t5550001\t신한\t56208394375958\tTRUE', '5\t6팀\t팀원A\t번호없음\t\t\t\tFALSE'].join('\n');
-    out.member = run(A, 'advView').error || ''; out.memberSave = run(A, 'advImportSave', { text: table, from: day(5), team: '6팀' }).error || '';
-    out.noDate = run(L, 'advImportSave', { text: table, from: '', team: '6팀' }).error || ''; out.future = run(L, 'advImportSave', { text: table, from: day(-2), team: '6팀' }).error || '';
-    out.empty = run(L, 'advImportSave', { text: 'abc', from: day(5), team: '6팀' }).error || '';
+    out.member = run(A, 'advView').error || ''; out.memberSave = run(A, 'advImportSave', { text: table, team: '6팀' }).error || '';
+    out.empty = run(L, 'advImportSave', { text: 'abc', team: '6팀' }).error || '';
     window.__USER = L; MEMO_ = {}; window.__CALLS = 0;
-    out.imp = run(L, 'advImportSave', { text: table, from: day(5), team: '6팀' }).data;
+    out.imp = run(L, 'advImportSave', { text: table, team: '6팀' }).data;
     const raw = blobRead_('advcfg'); out.noBank = !/00809011006557|79018883352530|국민|농협/.test(raw); out.onFlag = PropertiesService.getScriptProperties().getProperty('ADV_ON');
     window.__CALLS = 0; const v = run(L, 'advView').data; out.reads = window.__CALLS;
     out.view = v.list.map((x) => x.id + ':' + x.no + ':' + x.owner + ':' + (x.known ? 1 : 0)).join(' ');
@@ -91,20 +90,21 @@ const path = require('path');
     const v2 = run(L, 'advView').data, x = v2.list.find((t) => t.id === '900001'), e = v2.list.find((t) => t.id === '5550001');
     out.state = x.cost + '|' + x.enabled + '|' + (x.offAt ? 1 : 0) + '|' + e.err + '|' + (e.cost === null) + '|' + v2.last.seen + '/' + v2.last.asked;
     update_('설정', '키', '애드부스트_자동끄기', { '값': '끔' }); MEMO_ = {};
-    run(L, 'advRowSave', { id: '900001', from: day(1) }); const v3 = run(L, 'advView').data.list.find((t) => t.id === '900001'); out.reset = v3.from === day(1) && v3.cost === null;
-    out.badFrom = run(L, 'advRowSave', { id: '900001', from: day(-1) }).error || '';
+    out.month = l.targets.every((t) => t.from === today_().slice(0, 8) + '01') && v2.from === today_().slice(0, 8) + '01' && ACTIONS.advRowSave === undefined;
+    { const st = JSON.parse(blobRead_('advst')); st['900001'].from = '2000-01-01'; blobWrite_('advst', JSON.stringify(st)); MEMO_ = {}; }   // 지난달에 한도를 넘었던 것으로
+    out.reset = run(L, 'advView').data.list.find((t) => t.id === '900001').cost === null;
     out.del = run(L, 'advRowDelete', { ids: '5550001' }).data.total;
     const a8 = send([{ id: '900001', ok: true, cost: 61000, camps: 2, enabled: 2 }, { id: '3000002', ok: true, cost: 50000, camps: 1, enabled: 1 }]).adv; out.a8 = a8.alerts;
     return out;
   });
   ok('팀장만(팀원 차단)', /팀장만/.test(r.member) && /팀장만/.test(r.memberSave));
-  ok('충전일 확인 · 빈 표 안내', /충전일/.test(r.noDate) && /오늘까지/.test(r.future) && /찾지 못했/.test(r.empty), r.noDate + ' / ' + r.future);
+  ok('빈 표 안내', /찾지 못했/.test(r.empty), r.empty);
   ok('표 붙여넣기: 6팀 줄만, 번호 없는 줄·다른 팀·예시 제외', r.imp && r.imp.added === 3 && r.imp.total === 3, JSON.stringify(r.imp));
   ok('계좌 번호·은행은 저장하지 않음 · 대상 있음 표시', r.noBank && r.onFlag === '3');
   ok('목록 보기 시트 읽기 2번 이하(설정·팀원)', r.reads <= 2, String(r.reads));
   ok('번호 맞추기: 광고계정 번호 그대로 / 검색광고 번호 → 광고계정 번호 / 모르는 번호는 그대로', r.view === '900001:900001:팀원A:1 3000002:900002:팀장:1 5550001:5550001:팀원A:0', r.view);
   ok('기준 기본값 45,000 / 60,000 · 자동 끄기 끔', r.rule === '45000/60000/false', r.rule);
-  ok('알리미에 주는 목록: 팀장 코드로만, 번호·충전일·관리계정 후보만(이름 없음)', /코드/.test(r.badCode) && r.listKeys === 'from,id,no,vias' && r.listNoName && r.adv === true, r.list);
+  ok('알리미에 주는 목록: 팀장 코드로만, 번호·기간 첫날·관리계정 후보만(이름 없음)', /코드/.test(r.badCode) && r.listKeys === 'from,id,no,vias' && r.listNoName && r.adv === true, r.list);
   ok('수집토큰으로는 결과를 못 넣음(팀장 알리미만)', r.tokenOnly);
   ok('한도 아래: 알림 없음 · 목록에 없는 번호 무시', r.a1 === '2|0|0', r.a1);
   ok('45,000원 넘으면 곧 도달 알림 1번 + 구글챗 발송 작업 부름', /^1\|1\|🟡 가짜업체하나 \(팀원A\) — 46,000원/.test(r.a2) && r.a3 === 0, r.a2);
@@ -112,7 +112,7 @@ const path = require('path');
   ok('구글챗 글: 수집토큰으로만 가져가고 한 번 가져가면 비움, 광고센터 바로가기 포함', r.badTok === 'token' && r.msgs === 2 && r.msgs2 === 0 && /ads\.naver\.com\/manage\/ad-accounts\/900001\/all-campaigns/.test(r.msg), r.msg.replace(/\n/g, ' ⏎ '));
   ok('자동 끄기 켬: 알리미에 전달 · 끈 결과를 알림', r.autoOn === true && /^1\|⛔ 가짜업체하나 .*2개를 자동으로 껐습니다/.test(r.a7), r.a7);
   ok('상태 저장: 금액·켜진 캠페인·자동으로 끈 시각·읽지 못한 계정', r.state === '63000|0|1|조회 403|true|1/1', r.state);
-  ok('충전일을 바꾸면 예전 금액을 보여 주지 않고 알림도 처음부터 · 미래 날짜 거절 · 빼기', r.reset && /충전일/.test(r.badFrom) && r.del === 2 && r.a8 === 1, String(r.a8));
+  ok('기간 = 이번 달 1일부터(충전일 없음) · 달이 바뀌면 예전 금액을 보여 주지 않고 알림도 처음부터 · 빼기', r.month && r.reset && r.del === 2 && r.a8 === 1, r.month + ' ' + r.reset + ' ' + r.a8);
 
   // ③ 화면
   await p.evaluate(() => { window.__USER = 'lead@mymp.co.kr'; go('promo'); }); await p.waitForTimeout(900);
