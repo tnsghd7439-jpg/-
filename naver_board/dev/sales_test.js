@@ -25,11 +25,13 @@ const { chromium } = require('playwright');
     const ev = run(L, 'evaluation', { email: A }).data;
     out.eval = JSON.stringify({ calls: ev.calls.length, usageDays: ev.usage.days });
     { window.__USER = L; MEMO_ = {}; run(L, 'goalSave', { email: A, period: '분기', base: today_(), category: '신규 계약', title: '신규 계약', target: 12, unit: '건', plan: '매일 콜' });
+      run(L, 'goalSave', { email: A, period: '분기', base: today_(), category: '계정 맵핑', title: '맵핑', target: 12, unit: '건', plan: '콜' });
       run(L, 'goalSave', { email: A, period: '월', base: addDays_(today_(), -1), category: '광고매출', title: '월 매출', target: 3000, unit: '만원', plan: '증액 제안' });
       run(L, 'goalList', { email: A }).data.filter(g => g.status === '대기').forEach(g => run(L, 'goalReview', { id: g.id, decision: '승인' }));
       const gl = run(A, 'goalList', { email: A }).data;
       const nb = gl.find(g => g.category === '신규 계약' && g.period === '분기'), sl = gl.find(g => g.title === '월 매출');
-      out.autoGoal = JSON.stringify({ newbiz: [nb.auto, nb.achieved], sales: [sl.auto, sl.achieved > 0] }); }
+      const mp = gl.find(g => g.category === '계정 맵핑');
+      out.autoGoal = JSON.stringify({ newbiz: [nb.auto, nb.achieved], map: [mp.auto, mp.achieved], sales: [sl.auto, sl.achieved > 0] }); }
     { const g0 = run(A, 'goalList', { email: A }).data.find(g => g.status === '승인');
       const denied = run(A, 'goalCommentSave', { id: g0.id, comment: '팀원이 씀' });
       run(L, 'goalCommentSave', { id: g0.id, comment: '이번 주는 콜 수부터 채워 봅시다' });
@@ -114,7 +116,7 @@ const { chromium } = require('playwright');
   ok('영업노트_DB를 찾지도 읽지도 않음', r.noteReads === 0, r.noteReads + '번');
   ok('이용 기록 옮기기·접속 집계는 그대로', /줄/.test(r.flushed) && /"days":/.test(r.usage), r.flushed + ' ' + r.usage);
   ok('알리미 응답 정상(연락·할일 0)', r.alerts === 'calls=0 tasks=0 ok=true', r.alerts);
-  ok('평가자료·목표 자동 집계 그대로', /"calls":0/.test(r.eval) && /자동 집계/.test(r.autoGoal), r.eval + ' ' + r.autoGoal);
+  ok('평가자료·목표 자동 집계 그대로', /"calls":0/.test(r.eval) && /자동 집계/.test(r.autoGoal) && /"newbiz":\["[^"]+",2\]/.test(r.autoGoal) && /"map":\["[^"]+",3\]/.test(r.autoGoal), r.eval + ' ' + r.autoGoal);
 
   // 오늘 점검: 중요 공지 고정 + 월 요약(본인 전월 대비 · 목표 달성률)
   await p.evaluate(() => { closeModal(); cclear(); go('check'); }); await p.waitForTimeout(900);

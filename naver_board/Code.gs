@@ -192,7 +192,8 @@ function doPost(e) {
       if (body.intraChecks && viaToken) { blobWrite_('intra', JSON.stringify(body.intraChecks)); out.intra = true; }
       if (body.newbiz && viaToken) {
         const kinds = list_(s['목표_신규구분'] || '신규');
-        const nb = (body.newbiz.rows || []).filter(function (r) { return r['상태'] === '완료' && kinds.indexOf(r['구분']) >= 0; })
+        const keep = kinds.concat(MAP_KINDS);   // '계정 맵핑' 목표는 설정과 상관없이 신규·이관을 모두 셉니다
+        const nb = (body.newbiz.rows || []).filter(function (r) { return r['상태'] === '완료' && keep.indexOf(r['구분']) >= 0; })
           .map(function (r) { return { '날짜': r['날짜'], '구분': r['구분'], '마케터': r['마케터'] }; });
         blobWrite_('newbiz', JSON.stringify({ from: body.newbiz.from, to: body.newbiz.to, kinds: kinds, rows: nb }));
         out.newbiz = nb.length;
@@ -1160,11 +1161,12 @@ function todo_(me) {
   });
 }
 
-/* ── 목표 실적 자동 집계: '신규 계약' = 인트라넷 신규/이관(승인일자), '광고매출'(단위 원·만원·억) = MP AI 매출 ── */
+/* ── 목표 실적 자동 집계: '신규 계약'(설정 '목표_신규구분')·'계정 맵핑'(신규+이관) = 인트라넷 신규/이관(승인일자), '광고매출'(단위 원·만원·억) = MP AI 매출 ── */
+const MAP_KINDS = ['신규', '이관'];
 const AUTO_GOAL_LABEL = { newbiz: '인트라 신규/이관 자동 집계', sales: 'MP AI 매출 자동 집계' };
 function unitDiv_(u) { return { '원': 1, '천원': 1e3, '만원': 1e4, '백만원': 1e6, '억': 1e8, '억원': 1e8 }[String(u || '').trim()] || 0; }
 function autoKind_(g) {
-  if (g['분류'] === '신규 계약') return 'newbiz';
+  if (g['분류'] === '신규 계약' || g['분류'] === '계정 맵핑') return 'newbiz';
   if (g['분류'] === '광고매출' && unitDiv_(g['단위'])) return 'sales';
   return '';
 }
@@ -1172,7 +1174,7 @@ function newbiz_() {
   if (!MEMO_.__nb) {
     let d = {};
     try { d = JSON.parse(blobRead_('newbiz') || '{}'); } catch (e) { d = {}; }
-    MEMO_.__nb = d.rows || [];
+    MEMO_.__nb = { rows: d.rows || [], kinds: d.kinds || ['신규'] };
   }
   return MEMO_.__nb;
 }
@@ -1182,8 +1184,9 @@ function autoAmt_(g, kind, f, t) {
   if (!m) return 0;
   if (kind === 'newbiz') {
     const names = [m.name, m.manager].map(low_);
-    return newbiz_().filter(function (r) {
-      return r['날짜'] >= f && r['날짜'] <= t && names.indexOf(low_(r['마케터'])) >= 0;
+    const nb = newbiz_(), kinds = g['분류'] === '계정 맵핑' ? MAP_KINDS : nb.kinds;
+    return nb.rows.filter(function (r) {
+      return kinds.indexOf(r['구분']) >= 0 && r['날짜'] >= f && r['날짜'] <= t && names.indexOf(low_(r['마케터'])) >= 0;
     }).length;
   }
   const byDay = salesByDay_(m);
