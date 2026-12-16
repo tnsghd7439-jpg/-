@@ -2914,6 +2914,35 @@ ACTIONS.advImportSave = function (me, p) {
     return { added: added, changed: changed, total: list.length };
   });
 };
+/** 담당자별 현재 소진 현황을 구글챗으로(담당자마다 글 하나). 알림 단계와는 상관없이 지금 가진 금액 그대로 보낸다 */
+ACTIONS.advNoticeSave = function (me) {
+  advLead_(me);
+  const s = settings_(), rule = advRule_(s), mf = advFrom_();
+  if (!s['깃허브토큰']) throw new Error('설정 탭에 깃허브토큰이 없어 구글챗으로 보낼 수 없어요.');
+  const won = function (n) { return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ',') + '원'; };
+  return locked_(function () {
+    const cfg = advCfg_().list, st = advJson_('advst', {}), by = {}, order = [];
+    let read = 0;
+    cfg.forEach(function (t) {
+      const x = st[t.id] || {}, ok = x.from === mf && !!x.okAt, cost = ok ? num_(x.cost) : -1, who = t.owner || '담당자 없음';
+      if (ok) read++;
+      if (!by[who]) { by[who] = []; order.push(who); }
+      by[who].push({ cost: cost, line: '· ' + t.name + ' — ' + (!ok ? (x.err ? '읽지 못함' : '확인 전')
+        : cost <= 0 ? '현재 소진액은 0원입니다.' : (cost >= rule.limit ? '🔴 ' : cost >= rule.warn ? '🟡 ' : '') + won(cost) + (x.enabled > 0 ? '' : ' (꺼짐)')) });
+    });
+    if (!cfg.length) throw new Error('목록이 비어 있어요.');
+    if (!read) throw new Error('아직 읽어 온 금액이 없어요. 알리미에서 「애드부스트 한도 확인 · 지금 확인」을 먼저 눌러 주세요.');
+    const texts = order.map(function (who) {
+      const rows = by[who].sort(function (a, b) { return b.cost - a.cost; });
+      return '📣 애드부스트 소진 현황 · ' + who + ' (' + rows.length + '개) · ' + now_().slice(5) + ' 기준\n이번 달 1일부터 쓴 ADVoost 쇼핑 광고비 · 한도 ' + won(rule.limit) + '\n'
+        + rows.map(function (r) { return r.line; }).join('\n');
+    });
+    blobWrite_('advmsg', JSON.stringify(advJson_('advmsg', []).concat(texts).slice(-20)));
+    const k = kick_(s, { wf: 'board-chat.yml' });
+    if (!k.ok) throw new Error('구글챗 발송 작업을 부르지 못했어요: ' + k.error);
+    return { owners: texts.length, read: read, total: cfg.length };
+  });
+};
 ACTIONS.advRowDelete = function (me, p) {
   advLead_(me);
   const ids = {}; list_(p.ids).forEach(function (x) { ids[text_(x, 12)] = 1; });
