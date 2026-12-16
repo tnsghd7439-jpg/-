@@ -960,7 +960,7 @@ function viewCheck() {
     var lv = function (a, l) { return (a.alerts || []).some(function (x) { return x.level === l; }); };
     var urgent = acc.filter(function (a) { return lv(a, 'urgent'); }).length;
     var warnN = acc.filter(function (a) { return !lv(a, 'urgent') && lv(a, 'warn'); }).length;
-    var it = d.intra || {}, miss = (it.missing || []).length, fee = (it.fees || []).length, trn = (it.transfers || []).length;
+    var it = d.intra || {}, miss = (it.missing || []).length, trn = (it.transfers || []).length;
     var spend = acc.reduce(function (t, a) { return t + (Number(a.yesterday) || 0); }, 0);
     var h = '<div class="head"><div><h2>오늘 점검 <span class="muted" style="font-size:.7em;font-weight:600">(네이버/GFA)</span></h2><p>네이버 검색광고·GFA 계정만 점검합니다. 다른 매체는 <button class="linkbtn" onclick="go(\'perf\')">계정별 실적</button>에서 보세요.<br>' + (d.empty ? '' : esc((d.data.baseDate || '').slice(5).replace('-', '/')) + ' 광고비 기준 · ' + esc(d.updatedAt || '') + ' 수집 · ') + '계정명·캠페인을 누르면 네이버 광고센터로 이동합니다</p></div>'
       + (isLead() ? '<select style="width:auto" onchange="ST.checkWho=this.value;viewCheck()">' + memberOpts(who, true) + '</select>' : '') + '</div>';
@@ -968,7 +968,7 @@ function viewCheck() {
     h += '<div class="row" style="justify-content:space-between;align-items:flex-end;margin-bottom:16px"><div class="todo-strip" style="margin:0">'
       + '<div class="ts' + (urgent ? ' bad' : '') + '"><b>' + urgent + '</b><span>긴급<br><span style="font-weight:500">오늘 광고 멈춤</span></span></div>'
       + '<div class="ts' + (warnN ? ' warn' : '') + '"><b>' + warnN + '</b><span>주의<br><span style="font-weight:500">이번 주 안에</span></span></div>'
-      + '<div class="ts"><b style="color:var(--ink)">' + (miss + fee + trn) + '</b><span>인트라 점검<br><span style="font-weight:500">정보 누락 ' + miss + ' · 신규·이관 ' + trn + '</span></span></div></div>'
+      + '<div class="ts"><b style="color:var(--ink)">' + (miss + trn) + '</b><span>인트라 점검<br><span style="font-weight:500">정보 누락 ' + miss + ' · 신규·이관 ' + trn + '</span></span></div></div>'
       + (acc.length ? '<div style="text-align:right"><div class="small muted">어제 ' + (who ? '' : '팀 전체 ') + '네이버 검색광고비</div><div style="font-size:26px;font-weight:800;color:var(--g900)">' + spend.toLocaleString() + '원</div></div>' : '') + '</div>';
     h += intraBlock(d.intra);
     if (d.empty) h += '<div class="empty" style="margin-top:12px"><b>네이버 검색광고·GFA 점검 결과가 아직 없어요</b>매일 아침 자동 수집이 끝나면 여기에 계정 점검이 나옵니다.</div>';
@@ -1009,7 +1009,6 @@ function intraBlock(x) {
   };
   return '<div class="card"><div class="ct" style="justify-content:space-between;margin-bottom:6px"><span class="t">인트라 점검</span><span class="small muted">' + esc(x.date || '') + ' 기준</span></div>'
     + item('광고주 정보 누락', '전월 매출이 있는데 담당자·연락처·사업자번호 등이 비어 있음', x.missing || [], [['매체', '매체'], ['광고주', '광고주명'], ['담당', '담당자'], ['월 매출', '월매출', 1], ['빠진 항목', '누락항목']], 'warn')
-    + item('수수료·세금계산서 요청 누락', '쿠팡·메타·구글 전월분, 매월 7일까지', x.fees || [], [['상태', '상태'], ['매체', '매체'], ['광고주', '광고주명'], ['담당', '담당자'], ['전월 광고비', '전월광고비', 1]], 'warn')
     + item('신규·이관·피이관 (이번 달)', '', x.transfers || [], [['구분', '구분'], ['상태', '상태'], ['매체', '매체'], ['광고주', '광고주명'], ['담당', '담당자'], ['신청일', '신청일'], ['전월 매출', '전월매출', 1]], 'info')
     + '</div>';
 }

@@ -2125,7 +2125,7 @@ ACTIONS.checkView = function (me, p) {
   }
   const intra = JSON.parse(blobRead_('intra') || 'null');
   const pick = function (list) { return (list || []).filter(function (r) { return !names || names.indexOf(String(r['담당자'] || '').trim()) >= 0; }); };
-  const intraOut = intra ? { date: intra.date, transfers: pick(intra.transfers), missing: pick(intra.missing), fees: pick(intra.fees) } : null;
+  const intraOut = intra ? { date: intra.date, transfers: pick(intra.transfers), missing: pick(intra.missing) } : null;
   const raw = blobRead_('sa'), tpl = blobRead_('sadash');
   if (!raw || !tpl) return { empty: true, intra: intraOut };
   let data = JSON.parse(raw);
