@@ -37,7 +37,7 @@ const DEFAULT_SETTINGS = [
   ['인턴_목표단계', '15000000,20000000,30000000', '인턴이 입사일부터 3개월 동안 채울 합산 매출 목표(원, 쉼표로 여러 단계. 첫 번째가 기본 목표). 원보드 매출 기준 = 공급가액. 팀원 탭의 인턴 칸에 Y, 입사일 칸에 날짜를 적은 사람에게만 보입니다'],
   ['계정분석_대상', '팀장', '계정 분석 탭에서 매일 분석할 계정의 담당자. 팀장 = 팀장 담당 계정만, 전체 = 팀 전체, 또는 담당자 이름을 쉼표로. 최근 7일 광고비가 있는 계정만 받습니다'],
   ['세팅서포터_대상', '팀장', '광고세팅서포터 탭(보고서 받기)을 쓸 수 있는 사람. 팀장 = 팀장만 시험, 전체 = 팀원 모두, 또는 이름을 쉼표로. 계정은 항상 본인 담당만 보입니다'],
-  ['애드부스트_한도', '45000,60000', '애드부스트 한도 알림(광고세팅서포터): 곧 도달 알림 금액, 한도 금액(원). 충전일부터 누적한 ADVoost 쇼핑 광고비와 비교'],
+  ['애드부스트_한도', '45000,60000', '애드부스트 한도 알림(광고세팅서포터): 곧 도달 알림 금액, 한도 금액(원). 이번 달 1일부터 누적한 ADVoost 쇼핑 광고비와 비교'],
   ['애드부스트_자동끄기', '끔', "한도를 넘은 계정의 ADVoost 쇼핑 캠페인을 팀장 알리미가 자동으로 끌지. '켬'으로 바꾸면 끕니다(알림이 며칠 정확한 것을 확인한 뒤에만)"],
   ['계정분석_기준', '70,130,1.5,2', '계정 분석 판정 숫자: 효율 낮음(기준의 몇 % 미만), 키우기(기준의 몇 % 이상), 끄기 검토(구매 0건인데 구매 1건당 비용의 몇 배 이상), 키우기 최소 구매 건수'],
   ['보드주소', '', '배포한 원보드 웹 앱 주소(/exec 로 끝남). 알리미가 알림을 누르면 이 주소를 엽니다'],
@@ -2768,9 +2768,9 @@ function kick_(s, k) {
 }
 
 /* ───────────────────────── 애드부스트 한도 알림 (광고세팅서포터 · 팀장 전용) ─────────────────────────
-   충전일부터 누적한 ADVoost 쇼핑(성과형 디스플레이의 GFA_PMAX 캠페인) 광고비가 한도에 가까워지면 구글챗으로 알린다.
+   이번 달 1일부터 쓴 ADVoost 쇼핑(성과형 디스플레이의 GFA_PMAX 캠페인) 광고비가 한도에 가까워지면 구글챗으로 알린다.
    - 사용액은 공식 API에 없어 팀장 알리미가 1시간마다 광고센터 화면과 같은 조회로 읽어 온다(advoost.js).
-   - 대상 목록(광고계정 번호·광고주명·담당자·충전일)은 드라이브 파일 advcfg, 마지막 확인 결과는 advst. 시트는 쓰지 않는다(시트 읽기 증가 없음).
+   - 대상 목록(광고계정 번호·광고주명·담당자)은 드라이브 파일 advcfg, 마지막 확인 결과는 advst. 시트는 쓰지 않는다(시트 읽기 증가 없음).
    - 구글챗 발송은 GitHub Actions board-chat 이 한다(웹훅 주소가 GitHub Secrets 에만 있어서). 보낼 글은 advmsg 에 쌓아 두면 가져간다.
    - 자동 끄기는 설정 '애드부스트_자동끄기'가 '켬'일 때만 알리미가 한다. 기본은 끔(알림만). */
 function advJson_(key, dflt) { try { const j = JSON.parse(blobRead_(key) || 'null'); return j || dflt; } catch (e) { return dflt; } }
@@ -2784,6 +2784,8 @@ function advRule_(s) {
   const limit = a.length > 1 ? a[1] : (a[0] || 60000);
   return { warn: a.length > 1 ? Math.min(a[0], limit) : Math.round(limit * 0.75), limit: limit, autoOff: /^(켬|켜기|on|y)$/i.test(String(s['애드부스트_자동끄기'] || '').trim()) };
 }
+/** 세는 기간의 첫날 = 이번 달 1일(사용자 지시 2026-12-16: 충전일을 없애고 이번 달로). 달이 바뀌면 알림 단계도 처음부터 */
+function advFrom_() { return today_().slice(0, 8) + '01'; }
 function advLead_(me) { if (!isLead_(me)) throw new Error('팀장만 쓸 수 있어요.'); }
 /** 적어 둔 번호 → 광고계정 번호(adAccountNo)와 관리계정 번호 후보. 오늘 점검 수집 결과에서 찾고, 없으면 적은 번호를 그대로 쓴다 */
 function advResolve_(list, lead) {
@@ -2808,20 +2810,20 @@ function advResolve_(list, lead) {
       link: String((a && (a.memberAccess || {})[t.owner]) || vias[0] || '') };
   });
 }
-/** 알리미가 확인할 목록(번호·충전일만, 이름은 안 보냄). 팀장 연결 코드로만 */
+/** 알리미가 확인할 목록(번호·기간 첫날만, 이름은 안 보냄). 팀장 연결 코드로만 */
 function advList_(code) {
   const m = code && code.length >= 16 ? members_().find(function (x) { return x.code && x.code === code; }) : null;
   if (!m || m.role !== 'lead') return { ok: false, error: '팀장 알리미 연결 코드가 맞지 않습니다.' };
-  const list = advCfg_().list.filter(function (t) { return /^\d{4}-\d{2}-\d{2}$/.test(t.from || ''); });
+  const list = advCfg_().list, mf = advFrom_();
   const rule = advRule_(settings_()), res = advResolve_(list, m), by = {};
   res.forEach(function (r) { by[r.id] = r; });
   return { ok: true, today: today_(), limit: rule.limit, autoOff: rule.autoOff,
-    targets: list.map(function (t) { return { id: t.id, no: by[t.id].no, from: t.from > today_() ? today_() : t.from, vias: by[t.id].vias }; }) };
+    targets: list.map(function (t) { return { id: t.id, no: by[t.id].no, from: mf, vias: by[t.id].vias }; }) };
 }
 /** 알리미가 보낸 확인 결과 → 상태 저장 + 알릴 것이 생기면 구글챗 글을 쌓고 발송 작업을 부른다. doPost 의 잠금 안에서 실행 */
 function advTake_(lead, p) {
   const s = settings_(), rule = advRule_(s), cfg = advCfg_().list, st = advJson_('advst', {}), by = {}, lines = [];
-  const res = advResolve_(cfg, lead), link = {};
+  const res = advResolve_(cfg, lead), link = {}, mf = advFrom_();
   res.forEach(function (r) { link[r.id] = r; });
   cfg.forEach(function (t) { by[t.id] = t; });
   const won = function (n) { return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ',') + '원'; };
@@ -2839,13 +2841,13 @@ function advTake_(lead, p) {
     if (r.offErr) x.offErr = text_(r.offErr, 60); else delete x.offErr;
     const url = 'https://ads.naver.com/manage/ad-accounts/' + link[id].no + '/all-campaigns' + (link[id].link ? '?accessManagerAccountNo=' + link[id].link : '');
     const who = t.name + (t.owner ? ' (' + t.owner + ')' : '');
-    if (x.from && x.from !== t.from) { x.stage = 0; delete x.msgAt; delete x.offAt; }   // 충전일을 바꾸면 처음부터 다시 센다
+    if (x.from && x.from !== mf) { x.stage = 0; delete x.msgAt; delete x.offAt; }   // 달이 바뀌면 처음부터 다시 센다
     const again = !x.msgAt || rptAgeMin_(x.msgAt) >= 180;
     if (paused) { x.offAt = x.at; lines.push('⛔ ' + who + ' — ' + won(cost) + ' 사용, ADVoost 쇼핑 캠페인 ' + paused + '개를 자동으로 껐습니다\n' + url); x.msgAt = x.at; }
     else if (stage === 2 && x.enabled > 0 && (x.stage < 2 || again)) {
       lines.push('🔴 ' + who + ' — ' + won(cost) + ' 사용, 한도 ' + won(rule.limit) + ' 도달. 지금 꺼 주세요' + (r.offErr ? ' (자동 끄기 실패: ' + x.offErr + ')' : '') + '\n' + url); x.msgAt = x.at;
     } else if (stage === 1 && x.stage < 1 && x.enabled > 0) { lines.push('🟡 ' + who + ' — ' + won(cost) + ' 사용, 곧 한도 ' + won(rule.limit) + '\n' + url); x.msgAt = x.at; }
-    x.stage = stage; x.from = t.from;
+    x.stage = stage; x.from = mf;
     st[id] = x;
   });
   Object.keys(st).forEach(function (k) { if (!by[k] && k !== '_') delete st[k]; });
@@ -2873,21 +2875,19 @@ function advMsg_(token) {
 }
 ACTIONS.advView = function (me) {
   advLead_(me);
-  const s = settings_(), cfg = advCfg_().list, st = advJson_('advst', {}), res = advResolve_(cfg, me), by = {};
+  const s = settings_(), cfg = advCfg_().list, st = advJson_('advst', {}), res = advResolve_(cfg, me), by = {}, mf = advFrom_();
   res.forEach(function (r) { by[r.id] = r; });
-  return { rule: advRule_(s), ready: !!s['깃허브토큰'], last: st._ || null, today: today_(),
+  return { rule: advRule_(s), from: mf, ready: !!s['깃허브토큰'], last: st._ || null, today: today_(),
     list: cfg.map(function (t) {
       const x = st[t.id] || {}, r = by[t.id];
-      return { id: t.id, name: t.name, owner: t.owner, from: t.from || '', no: r.no, known: r.known, via: r.link,
-        cost: x.from === t.from && x.okAt ? num_(x.cost) : null, enabled: x.enabled, camps: x.camps, okAt: x.okAt || '', err: x.err || '', offAt: x.offAt || '', offErr: x.offErr || '' };
+      return { id: t.id, name: t.name, owner: t.owner, no: r.no, known: r.known, via: r.link,
+        cost: x.from === mf && x.okAt ? num_(x.cost) : null, enabled: x.enabled, camps: x.camps, okAt: x.okAt || '', err: x.err || '', offAt: x.offAt || '', offErr: x.offErr || '' };
     }) };
 };
 /** 표를 통째로 붙여넣기: '팀' 칸이 맞는 줄만 골라 번호·광고주명·담당자만 남긴다(계좌 번호 같은 다른 칸은 저장하지 않는다) */
 ACTIONS.advImportSave = function (me, p) {
   advLead_(me);
-  const team = text_(p.team, 20).replace(/\s+/g, ''), from = text_(p.from, 10);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(from)) throw new Error('충전일을 골라 주세요.');
-  if (from > today_()) throw new Error('충전일은 오늘까지만 넣을 수 있어요.');
+  const team = text_(p.team, 20).replace(/\s+/g, '');
   const rows = String(p.text || '').slice(0, 200000).split(/\r?\n/).map(function (l) { return l.split('\t').map(function (c) { return c.trim(); }); });
   let col = { team: 1, owner: 2, name: 3, id: 4 };
   rows.some(function (r) {
@@ -2901,29 +2901,17 @@ ACTIONS.advImportSave = function (me, p) {
     const id = String(r[col.id] || '').replace(/[^\d]/g, '');
     if (!/^\d{3,12}$/.test(id) || String(r[col.id]).trim() !== id) return;
     if (team && col.team >= 0 && String(r[col.team] || '').replace(/\s+/g, '') !== team) return;
-    got[id] = { id: id, name: text_(r[col.name], 60) || id, owner: col.owner >= 0 ? text_(r[col.owner], 20) : '', from: from };
+    got[id] = { id: id, name: text_(r[col.name], 60) || id, owner: col.owner >= 0 ? text_(r[col.owner], 20) : '' };
   });
   const ids = Object.keys(got);
   if (!ids.length) throw new Error('넣을 줄을 찾지 못했어요. 표를 머리줄(팀·마케터·광고주명·광고계정ID)까지 같이 복사했는지, 팀 이름이 맞는지 봐 주세요.');
   if (ids.length > 300) throw new Error('한 번에 300개까지만 넣을 수 있어요.');
   return locked_(function () {
     const list = advCfg_().list; let added = 0, changed = 0;
-    list.forEach(function (t) { if (got[t.id]) { t.name = got[t.id].name; t.owner = got[t.id].owner; t.from = from; delete got[t.id]; changed++; } });
+    list.forEach(function (t) { if (got[t.id]) { t.name = got[t.id].name; t.owner = got[t.id].owner; delete t.from; delete got[t.id]; changed++; } });
     Object.keys(got).forEach(function (id) { list.push(got[id]); added++; });
     advCfgWrite_(list);
     return { added: added, changed: changed, total: list.length };
-  });
-};
-ACTIONS.advRowSave = function (me, p) {
-  advLead_(me);
-  const id = text_(p.id, 12), from = text_(p.from, 10);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || from > today_()) throw new Error('충전일을 다시 골라 주세요(오늘까지).');
-  return locked_(function () {
-    const list = advCfg_().list, t = list.find(function (x) { return x.id === id; });
-    if (!t) throw new Error('목록에 없는 계정입니다.');
-    t.from = from;
-    advCfgWrite_(list);
-    return { ok: true };
   });
 };
 ACTIONS.advRowDelete = function (me, p) {

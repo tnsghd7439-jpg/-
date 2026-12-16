@@ -1929,14 +1929,13 @@ function setOwn(o) { SETS.own = o; var b = $('set_find'); if (b) b.innerHTML = s
 /* 프로모션 탭(팀장 전용): 애드부스트 한도 알림 결과. 시트를 읽지 않는다 */
 function viewPromo() {
   $('view').innerHTML = '<div class="head"><div><h2>프로모션</h2><p>프로모션(애드부스트 충전 등) 대상 계정의 사용액과 알림 결과를 봅니다.</p></div></div>'
-    + '<div class="card"><h3>애드부스트 한도 알림 <span class="tag gray">팀장 전용</span></h3><p class="small muted">충전일부터 누적한 <b>ADVoost 쇼핑</b> 광고비가 한도에 가까워지면 구글챗으로 알립니다. 팀장 알리미가 1시간마다 광고센터에서 읽어 옵니다(팀장 PC의 크롬이 켜져 있을 때만).</p><div id="adv_box"><div class="small muted">불러오는 중…</div></div></div>';
+    + '<div class="card"><h3>애드부스트 한도 알림 <span class="tag gray">팀장 전용</span></h3><p class="small muted"><b>이번 달 1일부터</b> 쓴 <b>ADVoost 쇼핑</b> 광고비가 한도에 가까워지면 구글챗으로 알립니다. 팀장 알리미가 1시간마다 광고센터에서 읽어 옵니다(팀장 PC의 크롬이 켜져 있을 때만).</p><div id="adv_box"><div class="small muted">불러오는 중…</div></div></div>';
   if (ADV.d) advDraw();
   advLoad();
 }
 var ADV = { d: null, open: false };
 function advLoad() { net('advView').then(function (d) { if (CUR !== 'promo') return; ADV.d = d; advDraw(); }).catch(function (e) { var b = $('adv_box'); if (b) b.innerHTML = '<p class="small" style="color:var(--bad)">' + esc(e && e.message || e) + '</p>'; }); }
 function advState(r, rule) {
-  if (!r.from) return ['gray', '충전일 없음', 9];
   if (r.cost === null) return r.err ? ['bad', '읽지 못함', 3] : ['gray', '확인 전', 8];
   if (r.cost >= rule.limit) return r.enabled > 0 ? ['bad', '한도 도달 · 켜져 있음', 0] : ['gray', '한도 도달 · 꺼짐', 5];
   if (r.cost >= rule.warn) return r.enabled > 0 ? ['warn', '곧 도달', 1] : ['gray', '꺼짐', 6];
@@ -1944,7 +1943,7 @@ function advState(r, rule) {
 }
 function advDraw() {
   var box = $('adv_box'), d = ADV.d; if (!box || !d) return;
-  var rule = d.rule, keepT = ($('adv_text') || {}).value || '', keepF = ($('adv_from') || {}).value || '', keepG = ($('adv_team') || {}).value;
+  var rule = d.rule, keepT = ($('adv_text') || {}).value || '', keepG = ($('adv_team') || {}).value;
   var rows = d.list.map(function (r) { return { r: r, s: advState(r, rule) }; }).sort(function (a, b) { return a.s[2] - b.s[2] || (b.r.cost || 0) - (a.r.cost || 0); });
   var hot = rows.filter(function (x) { return x.s[2] === 0; }).length, soon = rows.filter(function (x) { return x.s[2] === 1; }).length, bad = rows.filter(function (x) { return x.s[2] === 3; }).length;
   var h = '<div class="row" style="gap:6px;margin:8px 0"><span class="tag gray">한도 ' + num(rule.limit) + '원</span><span class="tag gray">곧 도달 알림 ' + num(rule.warn) + '원</span>'
@@ -1953,36 +1952,33 @@ function advDraw() {
   h += '<p class="small muted" id="adv_last">' + (d.last ? '마지막 확인 ' + esc(d.last.at) + ' · ' + d.last.seen + '/' + d.last.asked + '개 읽음' : (d.list.length ? '아직 알리미가 확인하지 않았어요. 알리미 아이콘 → <b>애드부스트 한도 확인 · 지금 확인</b>을 누르면 바로 읽어 옵니다.' : '목록을 넣으면 알리미가 1시간마다 확인합니다.'))
     + (d.ready ? '' : ' <span style="color:var(--bad)">설정 탭에 깃허브토큰이 없어 구글챗으로는 못 보내요.</span>') + '</p>';
   if (rows.length) {
-    h += '<div class="scroll" style="max-height:420px;overflow:auto;border:1px solid var(--line);border-radius:10px;margin-top:8px"><table class="tbl" id="adv_tbl"><tr><th>광고주</th><th>담당자</th><th>충전일</th><th style="text-align:right">ADVoost 사용액</th><th>상태</th><th></th></tr>'
+    h += '<div class="scroll" style="max-height:420px;overflow:auto;border:1px solid var(--line);border-radius:10px;margin-top:8px"><table class="tbl" id="adv_tbl"><tr><th>광고주</th><th>담당자</th><th style="text-align:right">ADVoost 사용액</th><th>상태</th><th></th></tr>'
       + rows.map(function (x) {
         var r = x.r, pct = r.cost === null ? 0 : Math.min(100, Math.round(r.cost / rule.limit * 100));
         var link = 'https://ads.naver.com/manage/ad-accounts/' + encodeURIComponent(r.no) + '/all-campaigns' + (r.via ? '?accessManagerAccountNo=' + encodeURIComponent(r.via) : '');
         return '<tr><td><a href="' + link + '" target="_blank" rel="noopener" style="color:inherit"><b>' + esc(r.name) + '</b></a><div class="small muted">' + esc(r.id) + (r.known ? '' : ' · 오늘 점검에 없는 번호') + '</div></td>'
           + '<td class="small">' + esc(r.owner) + '</td>'
-          + '<td><input type="date" value="' + esc(r.from) + '" max="' + esc(d.today) + '" style="width:auto;padding:5px 6px;font-size:var(--fs-sm)" onchange="advFrom(\'' + esc(r.id) + '\',this.value)"></td>'
           + '<td style="text-align:right;white-space:nowrap">' + (r.cost === null ? '<span class="muted small">-</span>' : '<b>' + num(r.cost) + '원</b><div class="small muted">' + pct + '%' + (r.camps ? ' · 켜진 캠페인 ' + (r.enabled || 0) + '/' + r.camps : '') + '</div>') + '</td>'
           + '<td><span class="tag ' + x.s[0] + '">' + x.s[1] + '</span>' + (r.err ? '<div class="small" style="color:var(--bad)">' + esc(r.err) + '</div>' : '') + (r.offAt ? '<div class="small muted">자동으로 끔 ' + esc(r.offAt.slice(5)) + '</div>' : '') + (r.offErr ? '<div class="small" style="color:var(--bad)">자동 끄기 실패: ' + esc(r.offErr) + '</div>' : '') + '</td>'
           + '<td><button class="linkbtn" onclick="advDel(\'' + esc(r.id) + '\')">빼기</button></td></tr>'; }).join('') + '</table></div>'
       + '<p class="small muted" style="margin-top:6px">광고주 이름을 누르면 광고센터 전체 캠페인 화면이 열립니다. 금액은 광고센터 화면의 광고비 그대로이고, 네이버 집계가 늦으면 실제보다 조금 적게 보일 수 있어요.</p>';
   }
   h += '<details id="adv_add" style="margin-top:12px"' + (ADV.open || !rows.length ? ' open' : '') + ' ontoggle="ADV.open=this.open"><summary class="small" style="cursor:pointer;font-weight:700">목록 넣기 · 바꾸기 (' + rows.length + '개 등록됨)</summary>'
-    + '<p class="small muted" style="margin:8px 0 6px">충전 관리 표를 <b>머리줄(팀·마케터·광고주명·광고계정ID)까지</b> 통째로 복사해 붙여넣으세요. 팀 이름이 맞는 줄의 <b>번호·광고주명·담당자만</b> 저장합니다(계좌 번호 등 다른 칸은 저장하지 않아요). 이미 있는 계정은 충전일만 바뀝니다.</p>'
+    + '<p class="small muted" style="margin:8px 0 6px">충전 관리 표를 <b>머리줄(팀·마케터·광고주명·광고계정ID)까지</b> 통째로 복사해 붙여넣으세요. 팀 이름이 맞는 줄의 <b>번호·광고주명·담당자만</b> 저장합니다(계좌 번호 등 다른 칸은 저장하지 않아요). 이미 있는 계정은 이름·담당자만 고칩니다.</p>'
     + '<textarea id="adv_text" rows="5" placeholder="여기에 표를 붙여넣기" style="width:100%;font-size:var(--fs-sm)"></textarea>'
-    + '<div class="row" style="gap:8px;margin-top:8px;align-items:flex-end"><label class="small">팀<input type="text" id="adv_team" value="6팀" style="width:90px"></label><label class="small">충전일<input type="date" id="adv_from" max="' + esc(d.today) + '" style="width:auto"></label><button class="btn pri" id="adv_go" onclick="advImport()">목록 넣기</button>'
+    + '<div class="row" style="gap:8px;margin-top:8px;align-items:flex-end"><label class="small">팀<input type="text" id="adv_team" value="6팀" style="width:90px"></label><button class="btn pri" id="adv_go" onclick="advImport()">목록 넣기</button>'
     + (rows.length ? '<button class="btn ghost" onclick="advDel(\'*\')">전부 빼기</button>' : '') + '</div></details>';
   box.innerHTML = h;
-  if (keepT) $('adv_text').value = keepT; if (keepF) $('adv_from').value = keepF; if (keepG !== undefined) $('adv_team').value = keepG;
+  if (keepT) $('adv_text').value = keepT; if (keepG !== undefined) $('adv_team').value = keepG;
 }
 function advImport() {
-  var t = $('adv_text').value, f = $('adv_from').value;
+  var t = $('adv_text').value;
   if (!t.trim()) return toast('표를 붙여넣어 주세요');
-  if (!f) return toast('충전일을 골라 주세요');
   var b = $('adv_go'); b.disabled = true; b.textContent = '넣는 중…';
-  call('advImportSave', { text: t, from: f, team: $('adv_team').value }).then(function (x) {
-    toast('새로 ' + x.added + '개, 충전일 바꿈 ' + x.changed + '개 (모두 ' + x.total + '개)'); $('adv_text').value = ''; ADV.open = false; advLoad();
+  call('advImportSave', { text: t, team: $('adv_team').value }).then(function (x) {
+    toast('새로 ' + x.added + '개, 이미 있던 것 ' + x.changed + '개 (모두 ' + x.total + '개)'); $('adv_text').value = ''; ADV.open = false; advLoad();
   }).catch(function (e) { b.disabled = false; b.textContent = '목록 넣기'; fail(e); });
 }
-function advFrom(id, v) { if (!v) return; call('advRowSave', { id: id, from: v }).then(function () { toast('충전일을 바꿨어요. 다음 확인부터 반영됩니다'); advLoad(); }).catch(function (e) { fail(e); advLoad(); }); }
 function advDel(id) {
   var ids = id === '*' ? ADV.d.list.map(function (r) { return r.id; }) : [id];
   if (id === '*' && !confirm('등록된 ' + ids.length + '개 계정을 전부 뺄까요? 알림도 멈춥니다.')) return;
