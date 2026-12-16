@@ -150,7 +150,7 @@ chrome.notifications.onClicked.addListener(async (id) => {
     chrome.notifications.clear(id);
     return;
   }
-  if (id === 'adv' && last && last.board) { chrome.tabs.create({ url: last.board + '?tab=set' }); chrome.notifications.clear(id); return; }
+  if (id === 'adv' && last && last.board) { chrome.tabs.create({ url: last.board + '?tab=promo' }); chrome.notifications.clear(id); return; }
   if (id === 'sync') { chrome.action.openPopup && chrome.action.openPopup().catch(() => {}); }
   else if (last && last.board) chrome.tabs.create({ url: last.board + '?tab=' + (id === 'notice' ? 'notice' : 'plan') });
   chrome.notifications.clear(id);
