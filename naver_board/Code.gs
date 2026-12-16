@@ -2907,22 +2907,25 @@ ACTIONS.advImportSave = function (me, p) {
   advLead_(me);
   const team = text_(p.team, 20).replace(/\s+/g, '');
   const rows = String(p.text || '').slice(0, 200000).split(/\r?\n/).map(function (l) { return l.split('\t').map(function (c) { return c.trim(); }); });
-  let col = { team: 1, owner: 2, name: 3, id: 4 };
+  let col = { team: 1, owner: 2, name: 3, id: 4 }, head = false;
   rows.some(function (r) {
     const i = r.indexOf('광고계정ID');
     if (i < 0) return false;
     col = { team: r.indexOf('팀'), owner: r.indexOf('마케터'), name: r.indexOf('광고주명'), id: i };
-    return true;
+    return (head = true);
   });
   const got = {};
-  rows.forEach(function (r) {
+  rows.forEach(function (r0) {
+    let r = r0;
+    // 머리줄 없이 몇 줄만 붙여넣은 경우: 팀 이름이 있는 칸을 찾아 그 뒤 세 칸을 마케터·광고주명·번호로 읽는다(맨 앞 번호 칸이 있든 없든)
+    if (!head && team) { const i = r.findIndex(function (c) { return c.replace(/\s+/g, '') === team; }); if (i < 0) return; r = ['', r[i], r[i + 1], r[i + 2], r[i + 3]]; }
     const id = String(r[col.id] || '').replace(/[^\d]/g, '');
     if (!/^\d{3,12}$/.test(id) || String(r[col.id]).trim() !== id) return;
     if (team && col.team >= 0 && String(r[col.team] || '').replace(/\s+/g, '') !== team) return;
     got[id] = { id: id, name: text_(r[col.name], 60) || id, owner: col.owner >= 0 ? text_(r[col.owner], 20) : '' };
   });
   const ids = Object.keys(got);
-  if (!ids.length) throw new Error('넣을 줄을 찾지 못했어요. 표를 머리줄(팀·마케터·광고주명·광고계정ID)까지 같이 복사했는지, 팀 이름이 맞는지 봐 주세요.');
+  if (!ids.length) throw new Error('넣을 줄을 찾지 못했어요. 줄에 팀 이름(예: 6팀) · 마케터 · 광고주명 · 광고계정ID가 이 순서로 있는지, 팀 이름이 맞는지 봐 주세요.');
   if (ids.length > 300) throw new Error('한 번에 300개까지만 넣을 수 있어요.');
   return locked_(function () {
     const list = advCfg_().list; let added = 0, changed = 0;

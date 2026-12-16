@@ -1966,7 +1966,7 @@ function advDraw() {
       + '<p class="small muted" style="margin-top:6px">광고주 이름을 누르면 광고센터 전체 캠페인 화면이 열립니다. 금액은 광고센터 화면의 광고비 그대로이고, 네이버 집계가 늦으면 실제보다 조금 적게 보일 수 있어요.</p>';
   }
   h += '<details id="adv_add" style="margin-top:12px"' + (ADV.open || !rows.length ? ' open' : '') + ' ontoggle="ADV.open=this.open"><summary class="small" style="cursor:pointer;font-weight:700">목록 넣기 · 바꾸기 (' + rows.length + '개 등록됨)</summary>'
-    + '<p class="small muted" style="margin:8px 0 6px">충전 관리 표를 <b>머리줄(팀·마케터·광고주명·광고계정ID)까지</b> 통째로 복사해 붙여넣으세요. 팀 이름이 맞는 줄의 <b>번호·광고주명·담당자만</b> 저장합니다(계좌 번호 등 다른 칸은 저장하지 않아요). 이미 있는 계정은 이름·담당자만 고칩니다.</p>'
+    + '<p class="small muted" style="margin:8px 0 6px">충전 관리 표를 통째로 또는 <b>추가할 줄만</b> 복사해 붙여넣으세요(팀·마케터·광고주명·광고계정ID 순서). 팀 이름이 맞는 줄의 <b>번호·광고주명·담당자만</b> 저장합니다(계좌 번호 등 다른 칸은 저장하지 않아요). 이미 있는 계정은 이름·담당자만 고칩니다.</p>'
     + '<textarea id="adv_text" rows="5" placeholder="여기에 표를 붙여넣기" style="width:100%;font-size:var(--fs-sm)"></textarea>'
     + '<div class="row" style="gap:8px;margin-top:8px;align-items:flex-end"><label class="small">팀<input type="text" id="adv_team" value="6팀" style="width:90px"></label><button class="btn pri" id="adv_go" onclick="advImport()">목록 넣기</button>'
     + (rows.length ? '<button class="btn ghost" onclick="advDel(\'*\')">전부 빼기</button>' : '') + '</div></details>';
