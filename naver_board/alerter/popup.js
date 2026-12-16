@@ -27,6 +27,10 @@ function render(d, at) {
     $('histBox').style.display = 'block';
     chrome.storage.local.get('histStatus', ({ histStatus: x }) => { $('histMsg').textContent = histText(x); });
   }
+  if (d.role === 'lead' && d.adv) {
+    $('advBox').style.display = 'block';
+    chrome.storage.local.get('advStatus', ({ advStatus: x }) => { $('advMsg').textContent = advText(x); });
+  }
   if (at) $('when').textContent = '마지막 확인 ' + new Date(at).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' });
 }
 
@@ -63,4 +67,15 @@ function histText(x) {
 $('hist').onclick = () => {
   $('histMsg').textContent = '가져오는 중… 계정 수에 따라 1분쯤 걸려요.';
   chrome.runtime.sendMessage({ type: 'hist' }, (x) => { $('histMsg').textContent = histText(x); });
+};
+
+function advText(x) {
+  if (!x) return '크롬이 켜져 있으면 1시간마다 광고센터에서 사용액을 읽어요. 한도에 가까우면 구글챗으로 알려요.';
+  if (!x.ok) return `실패: ${x.error}`;
+  if (x.none) return '확인할 계정이 없어요. 원보드 광고세팅서포터에서 목록을 넣어 주세요.';
+  return `마지막 확인 ${new Date(x.at).toLocaleString('ko-KR')} · 계정 ${x.accounts}개` + (x.failed ? ` (못 읽은 계정 ${x.failed}개)` : '') + (x.alerts ? ` · 알림 ${x.alerts}건` : '') + (x.paused ? ` · 자동으로 끈 캠페인 ${x.paused}개` : '');
+}
+$('adv').onclick = () => {
+  $('advMsg').textContent = '확인 중… 계정 수에 따라 1분쯤 걸려요.';
+  chrome.runtime.sendMessage({ type: 'adv' }, (x) => { $('advMsg').textContent = advText(x); });
 };
