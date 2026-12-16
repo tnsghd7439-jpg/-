@@ -35,12 +35,13 @@ def main():
     url, token, hook = (os.environ.get(k, "") for k in ("BOARD_URL", "BOARD_TOKEN", "NAVER_GCHAT_WEBHOOK"))
     if not url.startswith("https://script.google.com/") or not token:
         raise SystemExit("BOARD_URL 과 BOARD_TOKEN 환경변수를 넣어주세요.")
+    # 웹훅이 없으면 글을 가져오지 않는다(가져오면 원보드 쪽 대기 글이 비워져서 사라진다)
+    if not hook.startswith("https://chat.googleapis.com/"):
+        raise SystemExit("NAVER_GCHAT_WEBHOOK 이 없어 보내지 못했습니다. 보낼 글은 원보드에 그대로 남겨 두었습니다.")
     texts = pull(url, token)
     if not texts:
         print("보낼 알림이 없습니다")
         return 0
-    if not hook.startswith("https://chat.googleapis.com/"):
-        raise SystemExit(f"알림 {len(texts)}건을 가져왔지만 NAVER_GCHAT_WEBHOOK 이 없어 보내지 못했습니다.")
     sent = 0
     for t in texts:
         try:
