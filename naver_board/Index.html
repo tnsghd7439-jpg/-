@@ -157,6 +157,8 @@
   .set-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:4px 12px}
   .set-grid label{display:flex;align-items:center;gap:7px;min-height:34px;font-size:var(--fs-sm);cursor:pointer}
   .set-grid input{width:17px;height:17px;flex:none}
+  .fm-in{display:flex;gap:6px;min-width:260px}.fm-in input{min-width:0;padding:6px 8px;font-size:var(--fs-sm)}.fm-in input:first-child{flex:0 0 110px}.fm-in input:last-child{flex:1 1 150px}
+  @media(max-width:640px){.fm-in{flex-direction:column;min-width:0}.fm-in input:first-child{flex:none}}
   .set-sub{font-size:var(--fs-sm);font-weight:700;color:var(--ink2);margin:14px 0 4px}
   .set-job{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:11px 0;border-top:1px solid var(--line)}
   .set-job>div:first-child{min-width:0;flex:1 1 240px;overflow-wrap:anywhere}
@@ -2031,21 +2033,21 @@ function fmDraw() {
   h += '<div class="set-sub">③ 광고그룹 고르기 <span class="small muted" style="font-weight:400">· ' + (FM.kind === 'head' ? '파워링크' : '쇼핑검색') + ' 광고그룹 ' + gs.length + '개 중 ' + picked.length + '개 선택</span></div>';
   if (!gs.length) { box.innerHTML = h + '<div class="empty">이 계정에는 해당 광고그룹이 없어요.</div>'; return; }
   h += '<div class="row" style="gap:6px;margin-bottom:6px"><button class="btn sm" onclick="fmAll(1)">전체 선택</button><button class="btn sm ghost" onclick="fmAll(0)">선택 해제</button><input type="text" id="fm_q" placeholder="캠페인·광고그룹 이름 찾기" oninput="fmFind(this.value)" style="flex:1 1 160px;min-width:0"></div>';
-  h += '<div class="scroll" style="max-height:340px;overflow:auto;border:1px solid var(--line);border-radius:10px"><table class="tbl" id="fm_tbl"><tr><th style="width:34px"></th><th style="width:84px">유형</th><th>캠페인</th><th>광고그룹</th><th>' + (FM.kind === 'extra' ? '소재 수' : '넣을 내용') + '</th></tr>'
+  h += '<div class="scroll" style="max-height:340px;overflow:auto;border:1px solid var(--line);border-radius:10px"><table class="tbl" id="fm_tbl"><tr><th style="width:34px"></th><th style="width:84px">유형</th><th>캠페인</th><th>광고그룹</th><th>' + (FM.kind === 'extra' ? '소재 수' : FM.kind === 'promo' ? '홍보문구 (줄마다 바로 적기)' : '넣을 내용') + '</th></tr>'
     + gs.map(function (g) {
       var v = '';
-      if (FM.kind === 'promo') { var x = FM.promo[g[0]]; v = x ? '<b>' + esc(x[0]) + '</b>' + (x[1] ? ' / ' + esc(x[1]) : '') + ' <button class="linkbtn" onclick="fmClear(\'' + g[0] + '\')">빼기</button>' : '<span class="muted small">-</span>'; }
+      if (FM.kind === 'promo') { var x = FM.promo[g[0]] || ['', '']; v = '<div class="fm-in"><input type="text" maxlength="10" placeholder="문구1 (10자)" value="' + esc(x[0]) + '" oninput="fmType(\'' + g[0] + '\',0,this.value)"><input type="text" maxlength="30" placeholder="문구2 (선택, 30자)" value="' + esc(x[1]) + '" oninput="fmType(\'' + g[0] + '\',1,this.value)"></div>'; }
       else if (FM.kind === 'head') { v = FM.head.map(function (r, i) { return r[0] === g[0] ? '<div class="small"><b>' + esc(r[2]) + '</b> <span class="muted">' + esc(r[1].replace('에만 노출 가능', '').replace('에 노출 가능', '')) + '</span> <button class="linkbtn" onclick="FM.head.splice(' + i + ',1);fmDraw()">빼기</button></div>' : ''; }).join('') || '<span class="muted small">-</span>'; }
       else v = num((FM.st.ads[g[0]] || []).length) + '개';
-      return '<tr data-q="' + esc((c[g[2]][0] + ' ' + g[1]).toLowerCase()) + '"><td><input type="checkbox" style="width:17px;height:17px"' + (FM.sel[g[0]] ? ' checked' : '') + ' onchange="fmPick(\'' + g[0] + '\',this.checked)"></td><td><span class="tag ' + (c[g[2]][1] === 'SHOPPING' ? 'blue' : 'gray') + '" style="white-space:nowrap">' + (c[g[2]][1] === 'SHOPPING' ? '쇼핑검색' : '파워링크') + '</span></td><td class="small">' + esc(c[g[2]][0]) + '</td><td>' + esc(g[1]) + (g[4] ? ' <span class="tag gray">꺼짐</span>' : '') + '</td><td>' + v + '</td></tr>';
+      return '<tr data-q="' + esc((c[g[2]][0] + ' ' + g[1]).toLowerCase()) + '"><td><input type="checkbox" style="width:17px;height:17px"' + (FM.sel[g[0]] ? ' checked' : '') + ' onchange="fmPick(\'' + g[0] + '\',this.checked)"></td><td><span class="tag ' + (c[g[2]][1] === 'SHOPPING' ? 'blue' : 'gray') + '" style="white-space:nowrap">' + (c[g[2]][1] === 'SHOPPING' ? '쇼핑검색' : '파워링크') + '</span></td><td class="small"><button class="linkbtn" style="text-align:left" title="이 캠페인의 광고그룹 전체 선택·해제" onclick="fmCamp(\'' + g[2] + '\')">' + esc(c[g[2]][0]) + '</button></td><td>' + esc(g[1]) + (g[4] ? ' <span class="tag gray">꺼짐</span>' : '') + '</td><td>' + v + '</td></tr>';
     }).join('') + '</table></div>';
   if (FM.kind === 'promo') {
-    var n = Object.keys(FM.promo).length;
-    var nDel = gs.filter(function (g) { return FM.promo[g[0]] || FM.sel[g[0]]; }).length;
-    h += '<div class="set-sub">④ 문구 넣기 <span class="small muted" style="font-weight:400">· 고른 그룹에 같은 문구가 들어갑니다. 그룹을 바꿔 골라 다른 문구를 또 넣을 수 있어요</span></div>'
+    var n = gs.filter(function (g) { return fmHas(g[0]); }).length;
+    var nDel = gs.filter(function (g) { return fmHas(g[0]) || FM.sel[g[0]]; }).length;
+    h += '<div class="set-sub">④ 여러 그룹에 같은 문구 한 번에 넣기 <span class="small muted" style="font-weight:400">· 그룹마다 다르면 위 표의 줄에 바로 적으세요. 같은 문구는 체크한 뒤 여기서 한 번에 넣습니다(캠페인 이름을 누르면 그 캠페인 전체 선택)</span></div>'
       + '<div class="row" style="gap:8px;align-items:flex-end"><label class="small" style="flex:1 1 150px">홍보문구1 (필수, 10자)<input type="text" id="fm_a" maxlength="10"></label><label class="small" style="flex:2 1 240px">홍보문구2 (선택, 30자)<input type="text" id="fm_b" maxlength="30"></label><button class="btn" onclick="fmPut()">선택한 그룹에 넣기</button></div>'
-      + '<div class="set-sub">⑤ 파일 받기 <span class="small muted" style="font-weight:400">· 문구를 넣은 그룹 ' + n + '개</span></div>'
-      + '<div class="row" style="gap:8px"><button class="btn" id="fm_del" onclick="fmFile(\'promoDel\')"' + (nDel ? '' : ' disabled') + '>① 삭제용 파일' + (nDel ? ' (' + nDel + '개 그룹)' : '') + '</button><button class="btn pri" onclick="fmFile(\'promoAdd\')"' + (n ? '' : ' disabled') + '>② 등록용 파일</button></div>'
+      + '<div class="set-sub">⑤ 파일 받기 <span class="small muted" style="font-weight:400">· 문구를 넣은 그룹 <span id="fm_n">' + n + '</span>개</span></div>'
+      + '<div class="row" style="gap:8px"><button class="btn" id="fm_del" onclick="fmFile(\'promoDel\')"' + (nDel ? '' : ' disabled') + '>① 삭제용 파일' + (nDel ? ' (' + nDel + '개 그룹)' : '') + '</button><button class="btn pri" id="fm_add" onclick="fmFile(\'promoAdd\')"' + (n ? '' : ' disabled') + '>② 등록용 파일</button></div>'
       + '<p class="small muted" style="margin-top:8px">광고센터 대량 관리에서 <b>삭제용을 먼저</b> 올려 그 그룹의 기존 홍보문구를 모두 지운 뒤, 등록용을 올리세요. <b>삭제만 할 때는 문구를 적지 않아도 됩니다</b> — 삭제용에는 지금 체크한 그룹과 문구를 넣은 그룹이 들어갑니다. 이 양식에는 노출 기간 칸이 없어 기간은 넣을 수 없어요.</p>';
   } else if (FM.kind === 'head') {
     h += '<div class="set-sub">④ 추가제목 넣기 <span class="small muted" style="font-weight:400">· 한 그룹에 여러 개 넣을 수 있어요</span></div>'
@@ -2073,6 +2075,20 @@ function fmAll(on) {
 }
 function fmFind(q) { q = String(q).toLowerCase(); [].forEach.call(document.querySelectorAll('#fm_tbl tr[data-q]'), function (tr) { tr.style.display = !q || tr.getAttribute('data-q').indexOf(q) >= 0 ? '' : 'none'; }); }
 function fmClear(g) { delete FM.promo[g]; fmDraw(); }
+function fmHas(g) { return !!(FM.promo[g] && String(FM.promo[g][0]).trim()); }
+/* 표의 줄에서 바로 적는다. 다시 그리지 않고(적는 자리 유지) 아래 개수·버튼만 고친다 */
+function fmType(g, i, v) {
+  var x = FM.promo[g] || ['', '']; x[i] = v; if (x[0] || x[1]) FM.promo[g] = x; else delete FM.promo[g];
+  var gs = fmGroups(), n = gs.filter(function (r) { return fmHas(r[0]); }).length, nDel = gs.filter(function (r) { return fmHas(r[0]) || FM.sel[r[0]]; }).length;
+  var d = $('fm_del'), a = $('fm_add'), c = $('fm_n');
+  if (d) { d.disabled = !nDel; d.textContent = '① 삭제용 파일' + (nDel ? ' (' + nDel + '개 그룹)' : ''); }
+  if (a) a.disabled = !n; if (c) c.textContent = n;
+}
+function fmCamp(cid) {
+  var gs = fmGroups().filter(function (g) { return g[2] === cid; }), all = gs.every(function (g) { return FM.sel[g[0]]; });
+  gs.forEach(function (g) { if (all) delete FM.sel[g[0]]; else FM.sel[g[0]] = 1; });
+  var q = ($('fm_q') || {}).value || ''; fmDraw(); if (q && $('fm_q')) { $('fm_q').value = q; fmFind(q); }
+}
 function fmPut() {
   var picked = fmPicked(), a = ($('fm_a').value || '').trim();
   if (!picked.length) return toast('광고그룹을 먼저 골라 주세요');
@@ -2088,8 +2104,8 @@ function fmSave(name, b64) {
 }
 function fmFile(kind) {
   var acc = SETS.d.accounts.filter(function (a) { return a.cid === FM.cid; })[0], rows = [], order = fmGroups().map(function (g) { return g[0]; });
-  if (kind === 'promoAdd') order.forEach(function (g) { if (FM.promo[g]) rows.push([g, FM.promo[g][0], FM.promo[g][1]]); });
-  else if (kind === 'promoDel') order.forEach(function (g) { if (FM.promo[g] || FM.sel[g]) rows.push([g]); });   // 삭제는 문구 없이 체크만 해도 된다
+  if (kind === 'promoAdd') order.forEach(function (g) { if (fmHas(g)) rows.push([g, String(FM.promo[g][0]).trim(), String(FM.promo[g][1] || '').trim()]); });
+  else if (kind === 'promoDel') order.forEach(function (g) { if (fmHas(g) || FM.sel[g]) rows.push([g]); });   // 삭제는 문구 없이 체크만 해도 된다
   else if (kind === 'headAdd') order.forEach(function (g) { FM.head.forEach(function (r) { if (r[0] === g) rows.push([g, '', '', r[1], r[2]]); }); });
   else fmPicked().forEach(function (g) { (FM.st.ads[g] || []).forEach(function (id) { rows.push([id]); }); });
   if (!rows.length) return toast('넣을 내용이 없어요');
