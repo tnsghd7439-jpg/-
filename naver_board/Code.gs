@@ -2125,7 +2125,7 @@ ACTIONS.checkView = function (me, p) {
   }
   const intra = JSON.parse(blobRead_('intra') || 'null');
   const pick = function (list) { return (list || []).filter(function (r) { return !names || names.indexOf(String(r['담당자'] || '').trim()) >= 0; }); };
-  const intraOut = intra ? { date: intra.date, transfers: pick(intra.transfers), missing: pick(intra.missing) } : null;
+  const intraOut = intra ? { date: intra.date, transfers: pick(intra.transfers), failed: !intra.transfers && !!intra.transfersError } : null;
   const raw = blobRead_('sa'), tpl = blobRead_('sadash');
   if (!raw || !tpl) return { empty: true, intra: intraOut };
   let data = JSON.parse(raw);
@@ -2946,10 +2946,10 @@ function advNotice_(s, auto) {
     const cfg = advCfg_().list, st = advJson_('advst', {}), by = {}, order = [];
     let read = 0;
     cfg.forEach(function (t) {
-      const x = st[t.id] || {}, ok = x.from === mf && !!x.okAt, cost = ok ? num_(x.cost) : -1, who = t.owner || '담당자 없음';
+      const x = st[t.id] || {}, had = x.from === mf && !!x.okAt, ok = had && !x.err, cost = ok ? num_(x.cost) : -1, who = t.owner || '담당자 없음';
       if (ok) read++;
       if (!by[who]) { by[who] = []; order.push(who); }
-      by[who].push({ cost: cost, line: '· ' + t.name + ' — ' + (!ok ? (x.err ? '읽지 못함' : '확인 전')
+      by[who].push({ cost: cost, line: '· ' + t.name + ' — ' + (!ok ? (x.err ? '읽지 못함' + (had ? ' (마지막으로 읽은 ' + String(x.okAt).slice(5, 10) + ' 금액 ' + won(num_(x.cost)) + ')' : '') : '확인 전')
         : cost <= 0 ? '현재 소진액은 0원입니다.' : (cost >= rule.limit ? '🔴 ' : cost >= rule.warn ? '🟡 ' : '') + won(cost) + (x.enabled > 0 ? '' : ' (꺼짐)')) });
     });
     if (!cfg.length) throw new Error('목록이 비어 있어요.');
@@ -2961,7 +2961,8 @@ function advNotice_(s, auto) {
       return '📣 애드부스트 소진 현황 · ' + who + ' (' + rows.length + '개) · ' + (last ? last.slice(5, 16) : now_().slice(5)) + ' 기준\n이번 달 1일부터 쓴 ADVoost 쇼핑 광고비 · 한도 ' + won(rule.limit) + '\n'
         + rows.map(function (r) { return r.line; }).join('\n');
     });
-    blobWrite_('advmsg', JSON.stringify(advJson_('advmsg', []).concat(texts).slice(-20)));
+    const wait = advJson_('advmsg', []);   // 부르기에 실패해 남아 있는 같은 글은 다시 쌓지 않는다
+    blobWrite_('advmsg', JSON.stringify(wait.concat(texts.filter(function (t) { return wait.indexOf(t) < 0; })).slice(-20)));
     const k = kick_(s, { wf: 'board-chat.yml' });
     if (!k.ok) throw new Error('구글챗 발송 작업을 부르지 못했어요: ' + k.error);
     return { owners: texts.length, read: read, total: cfg.length };

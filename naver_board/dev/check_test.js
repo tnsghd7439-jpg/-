@@ -27,7 +27,7 @@ const fs = require('fs'), path = require('path');
     }, { data, tpl, owner });
     if (who === 'lead') log.push('저장: ' + JSON.stringify(r.res) + ' / 전날 결과 되받기 ' + r.prevOk + ' / 잘못된 토큰 ' + r.bad);
     const v = await p.evaluate(() => { window.__USER = window.__AS; const d = JSON.parse(api('checkView', {})).data;
-      return { empty: d.empty, accounts: d.data ? d.data.accounts.length : 0, personal: d.data ? d.data.personal || '(전체)' : '', intra: d.intra ? [d.intra.transfers.length, d.intra.missing.length].join('/') : '' }; });
+      return { empty: d.empty, accounts: d.data ? d.data.accounts.length : 0, personal: d.data ? d.data.personal || '(전체)' : '', intra: d.intra ? d.intra.transfers.length + '/' + ('missing' in d.intra ? '정보누락남음' : '정보누락없음') : '' }; });
     log.push(`[${who}] 오늘 점검: ` + JSON.stringify(v));
     await p.evaluate(() => { closeModal(); go('check'); }); await p.waitForTimeout(2500);
     const links = await p.evaluate(() => { const f = document.getElementById('saFrame'); if (!f) return 'iframe 없음';
