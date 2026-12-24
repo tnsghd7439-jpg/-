@@ -424,12 +424,12 @@ function call(action, payload) {
   if (c) { p.catch(function () {}); return Promise.resolve(c.d); }
   return p;
 }
-function net(action, payload) {
+function net(action, payload, quiet) {
   return new Promise(function (res, rej) {
     google.script.run
       .withSuccessHandler(function (t) { var r = JSON.parse(t); r.ok ? res(r.data) : rej(new Error(r.error)); })
       .withFailureHandler(function (e) { rej(e); })
-      .api(action, payload || {}, !!(OWNER[action] && OWNER[action] !== CUR));
+      .api(action, payload || {}, !!quiet || !!(OWNER[action] && OWNER[action] !== CUR));
   });
 }
 /* 이 요청이 '어느 탭을 연 것'으로 세어지는지. 다른 탭에서 뒤로 받는 것은 이용 횟수에 넣지 않음 */
@@ -1933,7 +1933,16 @@ function viewPromo() {
   advLoad();
 }
 var ADV = { d: null, open: false };
-function advLoad() { net('advView').then(function (d) { if (CUR !== 'promo') return; ADV.d = d; advDraw(); }).catch(function (e) { var b = $('adv_box'); if (b) b.innerHTML = '<p class="small" style="color:var(--bad)">' + esc(e && e.message || e) + '</p>'; }); }
+/* 알리미가 확인을 끝내도 화면은 스스로 모른다 → 프로모션 탭이 열려 있는 동안 20초마다 다시 받아, 바뀌었을 때만 다시 그린다(목록 넣기 칸에 쓰는 중이면 건드리지 않음) */
+function advPoll() {
+  clearInterval(ADV.t);
+  ADV.t = setInterval(function () {
+    if (CUR !== 'promo') { clearInterval(ADV.t); return; }
+    if (document.hidden || (($('adv_text') || {}).value || '').trim()) return;
+    net('advView', {}, true).then(function (d) { if (CUR !== 'promo' || JSON.stringify(d) === JSON.stringify(ADV.d)) return; ADV.d = d; advDraw(); }).catch(function () {});
+  }, 20000);
+}
+function advLoad() { advPoll(); net('advView').then(function (d) { if (CUR !== 'promo') return; ADV.d = d; advDraw(); }).catch(function (e) { var b = $('adv_box'); if (b) b.innerHTML = '<p class="small" style="color:var(--bad)">' + esc(e && e.message || e) + '</p>'; }); }
 function advState(r, rule) {
   if (r.cost === null) return r.err ? ['bad', '읽지 못함', 3] : ['gray', '확인 전', 8];
   if (r.cost >= rule.limit) return r.enabled > 0 ? ['bad', '한도 도달 · 켜져 있음', 0] : ['gray', '한도 도달 · 꺼짐', 5];
@@ -1949,7 +1958,7 @@ function advDraw() {
     + '<span class="tag ' + (rule.autoOff ? 'bad' : 'gray') + '">자동 끄기 ' + (rule.autoOff ? '켬' : '끔 (알림만)') + '</span>'
     + (d.auto && d.auto.at.length && (!d.auto.until || d.today <= d.auto.until) ? '<span class="tag gray">자동 공지 매일 ' + esc(d.auto.at.join(' · ')) + (d.auto.until ? ' (' + esc(d.auto.until.slice(5)) + '까지)' : '') + '</span>' : '<span class="tag gray">자동 공지 끔</span>')
     + (hot ? '<span class="tag bad">지금 꺼야 함 ' + hot + '</span>' : '') + (soon ? '<span class="tag warn">곧 도달 ' + soon + '</span>' : '') + (bad ? '<span class="tag bad">읽지 못함 ' + bad + '</span>' : '') + '</div>';
-  h += '<p class="small muted" id="adv_last">' + (d.last ? '마지막 확인 ' + esc(d.last.at) + ' · ' + d.last.seen + '/' + d.last.asked + '개 읽음' : (d.list.length ? '아직 알리미가 확인하지 않았어요. 알리미 아이콘 → <b>애드부스트 한도 확인 · 지금 확인</b>을 누르면 바로 읽어 옵니다.' : '목록을 넣으면 알리미가 1시간마다 확인합니다.'))
+  h += '<p class="small muted" id="adv_last">' + (d.last ? '마지막 확인 ' + esc(d.last.at) + ' · ' + d.last.seen + '/' + d.last.asked + '개 읽음 · <button class="linkbtn" onclick="advLoad()">새로 받기</button> <span class="muted">(확인이 끝나면 20초 안에 저절로 바뀝니다)</span>' : (d.list.length ? '아직 알리미가 확인하지 않았어요. 알리미 아이콘 → <b>애드부스트 한도 확인 · 지금 확인</b>을 누르면 바로 읽어 옵니다.' : '목록을 넣으면 알리미가 1시간마다 확인합니다.'))
     + (d.ready ? '' : ' <span style="color:var(--bad)">설정 탭에 깃허브토큰이 없어 구글챗으로는 못 보내요.</span>') + '</p>';
   if (d.last && d.ready) h += '<div class="row" style="margin:6px 0"><button class="btn ghost sm" id="adv_notice" onclick="advNotice()">구글챗에 현황 보내기 (담당자별)</button></div>';
   if (rows.length) {
