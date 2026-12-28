@@ -1014,6 +1014,11 @@ function intraBlock(x) {
 }
 
 /* ───────── 공지사항 ───────── */
+/* 팝업(팀원 건의 2026-12-28): 한 줄로 길게 늘어지지 않게 묶음(팀·회사 / 광고 / 스마트스토어)으로 나누고 5건씩 넘겨 본다.
+   스마트스토어 = MP AI 매체 공지의 상품이 '판매자운영'·'정산·수수료'(판매자센터 쪽), 광고 = 그 밖의 매체 공지 */
+var POP = { g: {}, tab: '', page: 0, ids: [] };
+var POP_TABS = [['team', '팀·회사 공지'], ['ad', '광고'], ['store', '스마트스토어']], POP_N = 5;
+function popKind(n) { return /판매자|정산|수수료|스토어/.test(String(n.product || '')) ? 'store' : 'ad'; }
 function noticePopup() {
   Promise.all([call('noticeList'), call('mediaNoticeList')]).then(function (r) {
     var un = r[0].filter(function (n) { return !n.read; });
@@ -1021,17 +1026,31 @@ function noticePopup() {
     var total = un.length + mun.length;
     if (!total || !$('modal').hidden) return;
     google.script.run.api('track', { kind: 'popup' });
-    openModal('<h3>확인하지 않은 공지가 ' + total + '건 있어요</h3><p class="muted small" style="margin:4px 0 12px">확인을 누르기 전까지 1시간마다 다시 알려드려요.</p>'
-      + un.map(function (n) {
-        return '<div class="pop"><div class="ct"><span class="tag' + (n.type === '회사 공지' ? ' blue' : '') + '">' + esc(n.type) + '</span>' + (n.important ? '<span class="tag bad">중요</span>' : '')
-          + '<span class="t">' + esc(n.title) + '</span></div><div class="body">' + linkify(n.body) + '</div><div class="meta">' + esc(n.author) + ' · ' + esc(n.at) + '</div></div>';
-      }).join('')
-      + mun.map(function (n) {
-        return '<div class="pop' + (n.media === '네이버' ? ' naver' : '') + '"><div class="ct"><span class="tag ' + ({ '조치필요': 'bad', '영업기회': 'warn' }[n.impact] || 'gray') + '">' + esc(n.impact || '참고') + '</span><span class="tag ' + (n.media === '네이버' ? 'nv' : 'blue') + '">' + esc(n.media) + '</span><span class="t">' + esc(n.title) + '</span></div>'
-          + '<div class="body small">' + esc(n.summary) + '</div><div class="meta">' + esc(n.published) + (n.deadline ? ' · 마감 ' + esc(n.deadline) : '') + (n.url ? ' · <a href="' + esc(n.url) + '" target="_blank" rel="noopener">원문</a>' : '') + '</div></div>';
-      }).join('')
-      + '<div class="actions"><button class="btn pri" onclick="ackAll([' + un.concat(mun).map(function (n) { return '\'' + n.id + '\''; }).join(',') + '])">모두 확인했어요</button></div>');
+    var rank = function (n) { return (n.impact === '조치필요' ? 0 : n.impact === '영업기회' ? 1 : 2) + (n.media === '네이버' ? 0 : 3); };
+    mun.sort(function (a, b) { return rank(a) - rank(b); });
+    POP.g = { team: un, ad: mun.filter(function (n) { return popKind(n) === 'ad'; }), store: mun.filter(function (n) { return popKind(n) === 'store'; }) };
+    POP.ids = un.concat(mun).map(function (n) { return n.id; });
+    POP.tab = (POP_TABS.filter(function (t) { return POP.g[t[0]].length; })[0] || POP_TABS[0])[0]; POP.page = 0;
+    openModal('<div id="pop_box"></div>');
+    popDraw();
   });
+}
+function popGo(tab, page) { if (tab) { POP.tab = tab; POP.page = 0; } else POP.page = page; popDraw(); var b = $('pop_list'); if (b) b.scrollTop = 0; }
+function popDraw() {
+  var box = $('pop_box'); if (!box) return;
+  var list = POP.g[POP.tab] || [], pages = Math.max(1, Math.ceil(list.length / POP_N)), pg = Math.min(POP.page, pages - 1);
+  var h = '<h3>확인하지 않은 공지가 ' + POP.ids.length + '건 있어요</h3><p class="muted small" style="margin:4px 0 10px">확인을 누르기 전까지 1시간마다 다시 알려드려요.</p>'
+    + '<div class="chips" style="margin-bottom:10px">' + POP_TABS.filter(function (t) { return POP.g[t[0]].length; }).map(function (t) {
+      return '<button class="chip' + (t[0] === POP.tab ? ' on' : '') + '" onclick="popGo(\'' + t[0] + '\')">' + t[1] + ' <b>' + POP.g[t[0]].length + '</b></button>'; }).join('') + '</div>'
+    + '<div id="pop_list">' + list.slice(pg * POP_N, pg * POP_N + POP_N).map(function (n) {
+      if (POP.tab === 'team') return '<div class="pop"><div class="ct"><span class="tag' + (n.type === '회사 공지' ? ' blue' : '') + '">' + esc(n.type) + '</span>' + (n.important ? '<span class="tag bad">중요</span>' : '')
+        + '<span class="t">' + esc(n.title) + '</span></div><div class="body">' + linkify(n.body) + '</div><div class="meta">' + esc(n.author) + ' · ' + esc(n.at) + '</div></div>';
+      return '<div class="pop' + (n.media === '네이버' ? ' naver' : '') + '"><div class="ct"><span class="tag ' + ({ '조치필요': 'bad', '영업기회': 'warn' }[n.impact] || 'gray') + '">' + esc(n.impact || '참고') + '</span><span class="tag ' + (n.media === '네이버' ? 'nv' : 'blue') + '">' + esc(n.media) + '</span><span class="t">' + esc(n.title) + '</span></div>'
+        + '<div class="body small">' + esc(n.summary) + '</div><div class="meta">' + esc(n.published) + (n.deadline ? ' · 마감 ' + esc(n.deadline) : '') + (n.url ? ' · <a href="' + esc(n.url) + '" target="_blank" rel="noopener">원문</a>' : '') + '</div></div>';
+    }).join('') + '</div>'
+    + (pages > 1 ? '<div class="row" id="pop_nav" style="justify-content:center;gap:12px;margin:4px 0 2px"><button class="btn sm" onclick="popGo(\'\',' + (pg - 1) + ')"' + (pg ? '' : ' disabled') + '>‹ 이전</button><span class="small muted">' + (pg + 1) + ' / ' + pages + '</span><button class="btn sm" onclick="popGo(\'\',' + (pg + 1) + ')"' + (pg < pages - 1 ? '' : ' disabled') + '>다음 ›</button></div>' : '')
+    + '<div class="actions"><button class="btn pri" onclick="ackAll(POP.ids)">모두 확인했어요 (' + POP.ids.length + '건)</button></div>';
+  box.innerHTML = h;
 }
 function ackAll(ids) {
   // 누르면 바로 닫음(서버 응답을 기다리지 않음). 저장이 실패하면 알려 주고, 다음 알림 때 다시 뜸

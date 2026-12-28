@@ -49,6 +49,11 @@ const path = require('path');
   p.on('pageerror', (e) => { bad++; log.push('PAGEERR ' + e.message); });
   p.on('dialog', (d) => d.accept());
   await p.goto('file://' + dir + '/board_lead.html'); await p.waitForTimeout(900);
+  // 프로모션 종료(2026-12-28): 기본은 꺼짐 — 탭 없음·알리미 확인 안 함·액션 거절. 그 뒤 스위치를 켜고 아래 점검을 그대로 돌린다(다시 켤 때 그대로 쓰이는지)
+  const off = await p.evaluate(() => { window.__USER = 'lead@mymp.co.kr'; const d = JSON.parse(api('bootstrap', {})).data, v = JSON.parse(api('advView', {}));
+    return { sw: OFF.promo, tab: d.tabs.some((t) => t.id === 'promo'), err: v.error || '' }; });
+  ok('프로모션 종료: 탭 없음 · 액션 거절', off.sw === true && !off.tab && /꺼져/.test(off.err), JSON.stringify(off));
+  await p.evaluate(() => { OFF.promo = false; });
   const r = await p.evaluate(() => {
     const L = 'lead@mymp.co.kr', A = 'a@mymp.co.kr', out = {};
     const run = (u, a, pl) => { window.__USER = u; MEMO_ = {}; return JSON.parse(api(a, pl || {})); };
@@ -138,7 +143,7 @@ const path = require('path');
   ok('빼기 → 목록에서 사라짐', await p.evaluate(() => document.querySelectorAll('#adv_tbl tr').length - 1 === 1));
   const m = await b.newPage({ viewport: { width: 390, height: 800 } });
   await m.goto('file://' + dir + '/board_lead.html'); await m.waitForTimeout(700);
-  await m.evaluate(() => { window.__USER = 'lead@mymp.co.kr'; go('promo'); }); await m.waitForTimeout(900);
+  await m.evaluate(() => { OFF.promo = false; window.__USER = 'lead@mymp.co.kr'; go('promo'); }); await m.waitForTimeout(900);
   const over = await m.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   ok('휴대폰 가로 넘침 없음', over <= 1, over + 'px');
   await m.screenshot({ path: dir + '/adv_mobile.png', fullPage: true });
