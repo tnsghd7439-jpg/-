@@ -97,7 +97,9 @@ const TABS = [
 
 /** 뺀 기능(사용자 지시 2026-12-01: 할일·영업노트는 쓰지 않고 자원만 든다). true 면 탭이 없고, 관련 시트·영업노트_DB 를 읽지 않습니다.
  *  되살리려면 false 로 바꾸고 TABS 에 { id: 'sales', name: '영업노트' }, { id: 'task', name: '할일' } 을 다시 넣습니다. */
-const OFF = { sales: true, task: true };
+/** promo(2026-12-28 사용자 지시 "애드부스트 프로모션 탭 삭제 (프로모션 종료)"): true 면 프로모션 탭이 없고, 알리미가 광고센터 사용액을 읽지 않으며, 한도 알림·자동 공지도 나가지 않습니다.
+ *  코드와 드라이브의 목록은 남겨 두었습니다. 다음 프로모션 때 false 로 바꾸면 그대로 다시 씁니다. */
+const OFF = { sales: true, task: true, promo: true };
 
 /* ───────────────────────── 웹 앱 진입점 ───────────────────────── */
 
@@ -171,7 +173,7 @@ function doPost(e) {
         out.saHist = Object.keys(body.saHist.accounts || {}).length;
         return out;   // 매출 수집 시각('마지막수집')은 건드리지 않음
       }
-      if (body.adv && lead) { out.adv = advTake_(lead, body.adv); return out; }   // 애드부스트 사용액 확인 결과(매출 수집 시각은 건드리지 않음)
+      if (body.adv && lead) { out.adv = OFF.promo ? { off: true } : advTake_(lead, body.adv); return out; }   // 애드부스트 사용액 확인 결과(매출 수집 시각은 건드리지 않음)
       if (body.sa && viaToken) {
         blobWrite_('sa', JSON.stringify(body.sa.data));
         if (body.sa.template) blobWrite_('sadash', String(body.sa.template));
@@ -666,7 +668,7 @@ const ACTIONS = {
     return {
       me: { email: me.email, name: me.name, role: me.role, manager: me.manager },
       members: mem.map(function (m) { return { email: m.email, name: m.name, role: m.role, manager: m.manager }; }),
-      tabs: TABS.filter(function (t) { return (!(t.lead || t.pilot) || isLead_(me)) && (t.id !== 'set' || setOk_(me)); }),
+      tabs: TABS.filter(function (t) { return !OFF[t.id] && (!(t.lead || t.pilot) || isLead_(me)) && (t.id !== 'set' || setOk_(me)); }),
       today: today_(), build: BUILD,
       options: {
         noticeTypes: NOTICE_TYPES, goalPeriods: GOAL_PERIODS, goalCategories: GOAL_CATEGORIES,
@@ -1667,7 +1669,7 @@ function alerts_(code) {
     out.syncHour = num_(s['수집시각'] || 11);
     out.lastSync = s['마지막수집'] || '';
     out.adHist = TABS.some(function (t) { return t.id === 'ad'; });   // 알리미가 광고센터 변경이력을 가져와도 되는지
-    out.adv = num_(PropertiesService.getScriptProperties().getProperty('ADV_ON')) > 0;   // 애드부스트 한도 알림 대상이 있는지(있으면 1시간마다 확인)
+    out.adv = !OFF.promo && num_(PropertiesService.getScriptProperties().getProperty('ADV_ON')) > 0;   // 애드부스트 한도 알림 대상이 있는지(있으면 1시간마다 확인)
   }
   return out;
 }
@@ -2737,7 +2739,7 @@ function kickRunner() {
   });
   // 애드부스트 소진 현황 자동 공지(담당자별). 그날 알리미가 읽어 온 금액이 있을 때만 보낸다
   const an = advAuto_(s);
-  if (Number(props.getProperty('ADV_ON') || 0) > 0 && (!an.until || day <= an.until)) an.at.forEach(function (at) {
+  if (!OFF.promo && Number(props.getProperty('ADV_ON') || 0) > 0 && (!an.until || day <= an.until)) an.at.forEach(function (at) {
     const key = 'K|' + day + '|애드부스트공지|' + at, done = props.getProperty(key) || '';
     if (hm < at || hm > addMin_(at, 60) || done === 'ok' || Number(done.replace('fail', '') || 0) >= 3) return;
     let r;
@@ -2804,7 +2806,7 @@ function advAuto_(s) {
   const u = String(s['애드부스트_공지종료'] === undefined ? '2026-12-31' : s['애드부스트_공지종료']).trim();
   return { at: at, until: /^\d{4}-\d{2}-\d{2}$/.test(u) ? u : '' };
 }
-function advLead_(me) { if (!isLead_(me)) throw new Error('팀장만 쓸 수 있어요.'); }
+function advLead_(me) { if (OFF.promo) throw new Error('프로모션이 끝나 이 기능은 꺼져 있어요.'); if (!isLead_(me)) throw new Error('팀장만 쓸 수 있어요.'); }
 /** 적어 둔 번호 → 광고계정 번호(adAccountNo)와 관리계정 번호 후보. 오늘 점검 수집 결과에서 찾고, 없으면 적은 번호를 그대로 쓴다 */
 function advResolve_(list, lead) {
   const raw = blobRead_('sa');

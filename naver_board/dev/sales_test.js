@@ -125,6 +125,20 @@ const { chromium } = require('playwright');
   ok('팀원: 본인 이번 달 누적·지난달 같은 기간', /팀원A 이번 달 누적/.test(c.stats[0] || '') && /지난달 같은 기간/.test(c.stats[0] || ''), c.stats[0]);
   ok('팀원: 이번 달 매출 목표 달성률', /목표 달성률[\d.]+%/.test(c.stats[1] || ''), c.stats[1]);
   await p.screenshot({ path: dir + '/s_check_member.png', fullPage: true });
+  // 공지 팝업(2026-12-28 팀원 건의): 묶음(팀·회사 / 광고 / 스마트스토어)으로 나누고 5건씩 넘겨 봄
+  const pop = await p.evaluate(() => {
+    const mk = (i, product) => ({ id: 'm:t' + i, media: i % 2 ? '네이버' : '구글', title: '공지' + i, summary: '요약', published: '2026-12-01', impact: '참고', product });
+    POP.g = { team: [{ id: 'n1', type: '팀장 공지', title: '팀 공지', body: '본문', author: '팀장', at: '12-01' }], ad: Array.from({ length: 12 }, (_, i) => mk(i, '쇼핑광고')), store: Array.from({ length: 3 }, (_, i) => mk(100 + i, '판매자운영')) };
+    POP.ids = [].concat(POP.g.team, POP.g.ad, POP.g.store).map((n) => n.id); POP.tab = 'team'; POP.page = 0;
+    openModal('<div id="pop_box"></div>'); popDraw();
+    const chips = [...document.querySelectorAll('#pop_box .chip')].map((c) => c.textContent.replace(/\s+/g, ' ').trim()).join(' | ');
+    popGo('ad'); const n1 = document.querySelectorAll('#pop_list .pop').length, nav1 = document.getElementById('pop_nav').textContent.replace(/\s+/g, ' ');
+    popGo('', 2); const n3 = document.querySelectorAll('#pop_list .pop').length, nav3 = document.getElementById('pop_nav').textContent.replace(/\s+/g, ' ');
+    popGo('store'); const ns = document.querySelectorAll('#pop_list .pop').length, navS = !!document.getElementById('pop_nav');
+    const btn = document.querySelector('#pop_box .btn.pri').textContent, kinds = [popKind({ product: '판매자운영' }), popKind({ product: '정산·수수료' }), popKind({ product: '쇼핑광고' }), popKind({})].join(',');
+    closeModal(); return { chips, n1, nav1, n3, nav3, ns, navS, btn, kinds };
+  });
+  ok('공지 팝업: 묶음 나눔 · 5건씩 넘김 · 모두 확인은 전체 건수', /팀·회사 공지 1 \| 광고 12 \| 스마트스토어 3/.test(pop.chips) && pop.n1 === 5 && /1 \/ 3/.test(pop.nav1) && pop.n3 === 2 && /3 \/ 3/.test(pop.nav3) && pop.ns === 3 && !pop.navS && /16건/.test(pop.btn) && pop.kinds === 'store,store,ad,ad', JSON.stringify(pop));
   // 공지 확인: 누르면 바로 닫힘(서버 응답 1.5초를 기다리지 않음), 확인한 중요 공지도 오늘 점검에 계속 보임
   await p.evaluate(() => { window.__DELAY = 1500; noticePopup(); }); await p.waitForTimeout(3600);
   const open = await p.evaluate(() => !document.getElementById('modal').hidden);
