@@ -221,6 +221,21 @@ def sa_owners() -> set:
         return set()
 
 
+def shot(page, raw, name: str) -> None:
+    """범위별 마지막 화면 (금액이 이상할 때 확인용, 광고주 데이터 포함 → output 폴더에만)."""
+    try:
+        click_text(page, "전일")
+        for t in ("요약", "전체"):  # 매체 요약표가 보이는 탭
+            try:
+                click_text(page, t, timeout=3000)
+                break
+            except Exception:  # noqa: BLE001
+                continue
+        page.screenshot(path=str(raw / f"scope_{re.sub(r'[^가-힣A-Za-z0-9]', '_', name)}.png"), full_page=True)
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def read_scope(page, label: str) -> dict:
     """현재 선택된 범위(내 광고주 / 팀원 한 명)의 기간별·매체 탭별 표."""
     out = {}
@@ -273,10 +288,23 @@ def scrape(headless=True, debug=False) -> dict:
                 print("  「팀원 선택」 목록을 찾지 못해 팀원 전체로 한 번에 읽습니다 (담당자 구분 불가, mpai_raw/noselect.png)")
                 click_text(page, re.sub(r"\s+", " ", page.get_by_text(re.compile(r"^팀원 전체")).first.inner_text()).strip())
                 scopes.append({"owner": "팀원 전체", "periods": read_scope(page, "팀원 전체")})
+            shot(page, raw, "내광고주")
             for m in members:
-                member_select(page, known).select_option(label=m)
+                before = json.dumps(page.evaluate(TABLES_JS), ensure_ascii=False)
+                sel = member_select(page, known)
+                sel.select_option(label=m)
+                # 표가 그 팀원 것으로 바뀔 때까지 기다림 (바뀌기 전 표를 읽어 다른 사람 금액이 섞이지 않게)
+                for _ in range(30):
+                    if json.dumps(page.evaluate(TABLES_JS), ensure_ascii=False) != before:
+                        break
+                    time.sleep(0.5)
                 settle(page)
+                chosen = (sel.evaluate("e => e.options[e.selectedIndex] ? e.options[e.selectedIndex].text : ''") or "").strip()
+                if chosen != m.strip():
+                    print(f"  ⚠ 「{m}」을 골랐는데 화면 목록은 「{chosen}」 — 이 팀원 값은 건너뜀")
+                    continue
                 scopes.append({"owner": m.strip(), "periods": read_scope(page, m.strip())})
+                shot(page, raw, m.strip())
             if debug:
                 page.screenshot(path=str(raw / "last.png"), full_page=True)
             return {"fetchedAt": datetime.now(KST).strftime("%Y-%m-%d %H:%M"), "url": URL,

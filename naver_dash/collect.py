@@ -560,6 +560,41 @@ def media_name(m: str) -> str:
     return MEDIA_SHORT.get(m, m)
 
 
+def mp_summary(sc: dict, period: str) -> dict:
+    """MP AI 한 담당자 범위의 기간별 매체 요약 {매체: 광고매출 또는 None}."""
+    per = sc["periods"].get(period) or {}
+    t = next((t for t in per.get("tabs", {}).get("전체", []) if "매체" in t["head"]), None)
+    if not t:
+        return {}
+    col = next((h for h in t["head"] if "광고매출" in h and "증감" not in h and "있는" not in h), None)
+    out = {}
+    for r in t["rows"]:
+        if r.get("매체"):
+            k = media_name(r["매체"])
+            v = r.get(col) if isinstance(r.get(col), (int, float)) else None
+            out[k] = v if k not in out or v is None else (out[k] or 0) + v  # 같은 매체가 여러 줄이면 합산
+    return out
+
+
+def mp_naver_check(data: dict, owner: str) -> tuple[bool, str]:
+    """MP AI 에서 이 담당자로 읽은 화면이 정말 그 담당자 것인지, 두 출처에 다 있는 네이버 금액으로 확인한다.
+    전일 네이버가 있으면 SA 어제 광고비와, 미집계면 당월 네이버를 SA 이번 달 누적과 비교 (VAT 포함끼리).
+    차이가 크면 다른 범위(팀 전체 등)를 잘못 읽은 것으로 보고 그 담당자의 MP AI 매체는 공지에서 뺀다."""
+    sc = next((s for s in (data.get("mpai") or {}).get("scopes", []) if s["owner"] == owner), None)
+    if not sc:
+        return True, ""
+    accs = [a for a in data["accounts"] if owner in a["owners"]]
+    day = date.fromisoformat(data["baseDate"]).day
+    for period, sa_val in (("전일", sum(a["yesterday"] for a in accs)),
+                           ("당월", sum(a.get("monthSpend", a.get("monthAvg", 0) * day) for a in accs))):
+        mpn = mp_summary(sc, period).get("네이버")
+        if mpn is None:
+            continue
+        ok = abs(mpn - sa_val) <= max(100000, 0.3 * max(mpn, sa_val))
+        return ok, "" if ok else f"MP AI {period} 네이버 {mpn:,.0f} ≠ SA {sa_val:,.0f}"
+    return True, ""  # 비교할 네이버 값이 없으면 판단 보류
+
+
 def mpai_spend(data: dict) -> tuple[dict, str]:
     """MP AI 「전일」 매체 요약표에서 담당자별 {매체: 광고매출 또는 None(미집계)}.
     SA 기준일(어제)과 날짜가 다르면 ({}, "")."""
@@ -648,9 +683,14 @@ def notify(data: dict) -> None:
     sa = {o: sum(a["yesterday"] for a in accs if o in a["owners"]) for o in owners}
     y = data["baseDate"]
     pending = bool(mp) and f"{int(y[5:7])}/{int(y[8:])}" in (data.get("mpai") or {}).get("pending", [])
-    rows, pend = {}, set()
+    rows, pend, bad = {}, set(), {}
     for o in owners:
         r = {"네이버": sa.get(o, 0)}
+        ok, why = mp_naver_check(data, o)
+        if not ok:  # 다른 화면을 잘못 읽은 것으로 보이면 그 담당자의 MP AI 매체는 넣지 않음
+            bad[o] = why
+            rows[o] = r
+            continue
         for k, v in mp.get(o, {}).items():
             if k == "네이버":
                 continue
@@ -674,11 +714,16 @@ def notify(data: dict) -> None:
         detail = " · ".join(f"{k} {v:,.0f}" if v is not None else f"{k} 미집계" for k, v in r.items() if v != 0)
         gm = sa_goal(data, o)  # 팀원별 목표가 있으면 진도 표시
         gtxt = f" · SA 진도 {gm['progress']:.0f}% (예상 {gm['pace']:.0f}% {gm['state']})" if gm else ""
+        if o in bad:
+            detail = f"네이버 {r['네이버']:,.0f} · 다른 매체는 MP AI 값 확인 필요"
         lines.append(f"*{o}* : {sum(v or 0 for v in r.values()):,.0f}원" + (f" ({detail})" if mp and detail else "") + gtxt + link)
     new = [d for d in data.get("disconnected") or [] if d["since"] == data["baseDate"]]
     if new:
         lines.append(f"• *피이관 의심 계정 {len(new)}개* (광고센터 관리계정 이력 확인 필요): " + ", ".join(
             f"{d['name']}({'/'.join(d['owners'])}, 하루 {d['avg7']:,.0f}원)" for d in new[:5]) + (" 외" if len(new) > 5 else ""))
+    for o, why in bad.items():
+        print(f"MP AI 값 제외: {o} — {why}")
+        lines.append(f"• {o}: MP AI 화면 값이 네이버 금액과 안 맞아 다른 매체 제외 ({why})")
     if data.get("errors"):
         lines.append(f"• 네이버 수집 실패 {len(data['errors'])}개")
     lines += ["", "링크는 사내망에서만 열립니다."]
